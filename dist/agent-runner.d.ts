@@ -172,7 +172,7 @@ export interface AgentRunResult {
     aborted: boolean;
     /** True if the run hit the maxTurns cap while still calling tools. */
     hitTurnLimit: boolean;
-    /** True if an identical tool batch was requested in consecutive turns. */
+    /** True if a no-progress loop stopped the run after bounded recovery. */
     loopDetected: boolean;
 }
 /**

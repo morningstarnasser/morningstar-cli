@@ -282,6 +282,8 @@ async function runAgentLoop(messages, config, cwd, options = {}) {
     let hitTurnLimit = false;
     let loopDetected = false;
     let previousInvocationSignature = "";
+    let blockedInvocationSignature = "";
+    let loopRecoveryUsed = false;
     let previousStableResult = "";
     let unchangedReadBatches = 0;
     let unchangedWrites = 0;
@@ -608,18 +610,32 @@ async function runAgentLoop(messages, config, cwd, options = {}) {
                 || invocation.name.startsWith("mcp__")));
         if (canDetectLoop
             && pending.length > 0
-            && signature === previousInvocationSignature) {
-            loopDetected = true;
-            const loopResults = pending.map(({ invocation }) => {
+            && (signature === previousInvocationSignature || signature === blockedInvocationSignature)) {
+            // Never repeat the mutation. Give the model one chance to inspect the
+            // existing result and choose a different next step, within normal budgets.
+            const canRecover = !loopRecoveryUsed && turnIndex < maxTurns - 1;
+            loopRecoveryUsed = true;
+            blockedInvocationSignature = signature;
+            const receipts = pending.map(({ invocation }) => {
                 emit({ type: "tool_requested", turn, invocation });
-                const result = errorResult(invocation, "Loop detected: identical tool invocation repeated in consecutive turns.");
+                const result = errorResult(invocation, "Wiederholung verhindert: identischer Werkzeugaufruf. Nicht erneut ausgeführt. Das vorherige Ergebnis steht bereits im Verlauf. Prüfe den aktuellen Zustand mit einem erlaubten lesenden Werkzeug; ändere den Aufruf nur, wenn ein belegter nächster Schritt nötig ist. Eine frühere Ablehnung bleibt gültig.");
                 toolCalls.push(result);
                 options.onTool?.(result);
                 emit({ type: "tool_result", turn, invocation, result });
-                return result;
+                return { invocation, result };
             });
+            conversation = appendToolReceipts(conversation, response, parsedText.cleanResponse, receipts);
+            const loopResults = receipts.map(({ result }) => result);
+            finalText = canRecover ? "" : "Auftrag nicht abgeschlossen: Das Modell wiederholte einen Werkzeugaufruf trotz vorhandener Ergebnisse. Die Wiederholung wurde nicht ausgeführt. Prüfe den gespeicherten Stand vor einer Fortsetzung.";
+            if (!canRecover) {
+                loopDetected = true;
+                conversation.push({ role: "assistant", content: finalText, isError: true });
+            }
+            options.onCheckpoint?.([...conversation]);
             options.onTurnEnd?.(finalText, loopResults);
             emit({ type: "turn_end", turn, text: finalText, tools: loopResults });
+            if (canRecover)
+                continue;
             break;
         }
         previousInvocationSignature =

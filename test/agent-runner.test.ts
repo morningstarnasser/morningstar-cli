@@ -527,13 +527,14 @@ test("legacy seam compatibility never pre-authorizes native mutations", async ()
   assert.match(result.toolCalls[0].result, /no approval callback/i);
 });
 
-test("detects identical canonical tool batches before repeated execution", async () => {
+test("blocks identical canonical tool batches before execution and bounds correction", async () => {
   let executions = 0;
   const result = await runAgent([{ role: "user", content: "loop" }], {
     ...CONFIG,
     permissionMode: "bypassPermissions",
   }, "/tmp", {
     streamFn: fakeStream([
+      "<tool:write>same.txt\nvalue</tool>",
       "<tool:write>same.txt\nvalue</tool>",
       "<tool:write>same.txt\nvalue</tool>",
     ]),
@@ -545,8 +546,9 @@ test("detects identical canonical tool batches before repeated execution", async
 
   assert.equal(executions, 1);
   assert.equal(result.loopDetected, true);
-  assert.equal(result.turns, 2);
-  assert.match(result.toolCalls[1].result, /Loop detected/);
+  assert.equal(result.turns, 3);
+  assert.match(result.toolCalls[1].result, /Nicht erneut ausgeführt/);
+  assert.match(result.toolCalls[2].result, /Nicht erneut ausgeführt/);
 });
 
 test("repeated polling and read calls are allowed to observe changing state", async () => {

@@ -1,6 +1,6 @@
 # Morningstar CLI
 
-Current release: **1.5.8** (2026-11-29).
+Current release: **1.5.9** (2026-11-29).
 
 A local-first, multi-provider coding assistant for your terminal. Morningstar combines
 editable input, visible tool work, parallel agents, shared skills and private phone access.
@@ -522,6 +522,15 @@ session. Denied tools do not display an invented runtime or exit code.
 Beispiele: `/model free-models/liquid/lfm-3-1.7b:free` und `/model opencode/deepseek-v4.1-flash-free`. Modellnamen sind Beispiele; die aktuelle Auswahl steht in `/model`. Ctrl+R aktualisiert den Katalog. Gelöschte Modelle verschwinden, Abruffehler erzeugen keine erfundenen Einträge. Der Gateway-Katalog zeigt zusätzliche Kontokanäle erst nach deren Einrichtung; OpenCode-Gratis-Modelle und Gateway-Routing-Kombinationen werden dort nicht zusätzlich angeboten.
 
 Gratis-Kontingente können erschöpft sein. Ein HTTP-429 ist eine Anbietergrenze, kein erfolgreicher Auftrag. Die CLI umgeht weder Kontingente noch Client-Zugangsschranken. Datenverarbeitung und mögliche Protokollierung richten sich nach dem ausgewählten Anbieter; für erste Tests synthetische Daten verwenden. Neue Provider werden nicht automatisch zum Standardmodell.
+
+## Repeated tool calls (1.5.9)
+
+An identical repeated mutation is blocked before execution. The model gets one
+correction opportunity within the existing turn, cost and permission limits: inspect
+the earlier result and current state, then choose a different necessary step. The
+blocked call and its explanation are saved in the session. Repeating the blocked
+batch again, even after a read, stops with an explicit incomplete-task message.
+This prevents duplicate execution; it does not guarantee model reasoning quality.
 
 ## Reliable continuation (1.5.8)
 
