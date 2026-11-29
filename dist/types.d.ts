@@ -36,6 +36,8 @@ export interface ToolResult {
     taskId?: string;
     filePath?: string;
     linesChanged?: number;
+    /** Existing file already matched byte-for-byte; no mutation took place. */
+    noChange?: boolean;
     command?: string;
     startLineNumber?: number;
     exitCode?: number | null;

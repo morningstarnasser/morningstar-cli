@@ -108,7 +108,7 @@ export const TOOL_DEFINITIONS = [
         type: "function",
         function: {
             name: "bash",
-            description: "Execute a shell command via bash. Supports configurable timeout (default 30s, max 600s) and background execution.",
+            description: "Execute Bash in the current project directory with pipefail enabled. The result includes the real exit code: do not append echo $? or another command that hides a failed check. Supports timeout (default 30s, max 600s) and background execution.",
             parameters: {
                 type: "object",
                 properties: {

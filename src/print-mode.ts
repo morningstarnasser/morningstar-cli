@@ -177,6 +177,11 @@ export async function runPrintMode(
     let result: AgentRunResult;
     try { result = await runAgent(messages, { ...config, sessionId }, cwd, {
       ...io.runnerOptions,
+      onCheckpoint: (current) => {
+        messages = current;
+        if (!config.noSessionPersistence) saveConversation(config.sessionName || content.slice(0, 80), messages, config.model, cwd, sessionId);
+        io.runnerOptions?.onCheckpoint?.(current);
+      },
       signal: controller.signal,
       initialCostUsd: spent,
       maxTurns: config.maxTurns,
@@ -185,6 +190,8 @@ export async function runPrintMode(
     }); } catch (error) {
       exitCode = controller.signal.aborted ? 130 : 1;
       const message = error instanceof Error ? error.message : "Provider request failed";
+      messages = [...messages, { role: "assistant", content: `[Lauf fehlgeschlagen: ${message}]`, isError: true }];
+      if (!config.noSessionPersistence) saveConversation(config.sessionName || content.slice(0, 80), messages, config.model, cwd, sessionId);
       if (format === "text") write(`Fehler: ${message}\n`);
       else write(`${JSON.stringify({ type: "error", is_error: true, session_id: sessionId, model: config.model, error: message })}\n`);
       return;

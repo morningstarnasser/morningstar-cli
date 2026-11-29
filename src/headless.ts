@@ -6,6 +6,7 @@
  */
 export {
   runAgent,
+  AgentRunError,
   type AgentLifecycleEvent,
   type AgentRunOptions,
   type AgentRunResult,

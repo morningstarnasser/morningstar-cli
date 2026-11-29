@@ -113,6 +113,8 @@ export interface AgentRunOptions {
     onReasoning?: (delta: string) => void;
     /** Called with each content delta as it streams. */
     onContent?: (delta: string) => void;
+    /** Complete call/result pairs after each executed tool; safe to persist on failure. */
+    onCheckpoint?: (messages: Message[]) => void;
     /** Called once per turn after tools ran, with the turn's clean text + tools. */
     onTurnEnd?: (cleanText: string, tools: ToolResult[]) => void;
     /** Called for every individual tool result. */
@@ -177,5 +179,9 @@ export interface AgentRunResult {
  * Run the agentic loop to completion. The input message array is never mutated.
  * All executors are reached only after a final allow decision.
  */
+export declare class AgentRunError extends Error {
+    readonly messages: Message[];
+    constructor(cause: unknown, messages: Message[]);
+}
 export declare function runAgent(messages: Message[], config: CLIConfig, cwd: string, options?: AgentRunOptions): Promise<AgentRunResult>;
 //# sourceMappingURL=agent-runner.d.ts.map

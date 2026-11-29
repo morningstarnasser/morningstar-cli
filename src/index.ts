@@ -79,7 +79,7 @@ if (subcommand === "cron") {
 }
 
 // ─── Config ──────────────────────────────────────────────
-const VERSION = "1.5.7";
+const VERSION = "1.5.8";
 const sessionStart = Date.now();
 
 // ─── CLI Setup ───────────────────────────────────────────

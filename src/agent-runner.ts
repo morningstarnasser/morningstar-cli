@@ -1,6 +1,6 @@
 import { compactRequest } from "./runtime/request-context.js";
 import { ActiveLearning, isLearnedContext } from "./runtime/active-learning.js";
-import { prepareKnowledge } from "./knowledge.js";
+import { knowledgeQuery, prepareKnowledge } from "./knowledge.js";
 import { canonicalToolName } from "./policy-engine.js";
 import { createOutputValidator } from "./structured-output.js";
 import { runRuntimeHooks } from "./runtime-hooks.js";
@@ -152,6 +152,8 @@ export interface AgentRunOptions {
   onReasoning?: (delta: string) => void;
   /** Called with each content delta as it streams. */
   onContent?: (delta: string) => void;
+  /** Complete call/result pairs after each executed tool; safe to persist on failure. */
+  onCheckpoint?: (messages: Message[]) => void;
   /** Called once per turn after tools ran, with the turn's clean text + tools. */
   onTurnEnd?: (cleanText: string, tools: ToolResult[]) => void;
   /** Called for every individual tool result. */
@@ -392,7 +394,44 @@ async function resolveApprovalWithAbort(
  * Run the agentic loop to completion. The input message array is never mutated.
  * All executors are reached only after a final allow decision.
  */
-export async function runAgent(
+export class AgentRunError extends Error {
+  readonly messages: Message[];
+  constructor(cause: unknown, messages: Message[]) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "AgentRunError";
+    this.messages = [...messages];
+  }
+}
+
+export async function runAgent(messages: Message[], config: CLIConfig, cwd: string, options: AgentRunOptions = {}): Promise<AgentRunResult> {
+  let checkpoint = [...messages];
+  try {
+    return await runAgentLoop(messages, config, cwd, { ...options, onCheckpoint: (current) => {
+      checkpoint = [...current];
+      options.onCheckpoint?.([...current]);
+    } });
+  } catch (error) {
+    throw new AgentRunError(error, checkpoint);
+  }
+}
+
+/** Only executed invocations get receipts, including cancellation mid-batch. */
+function appendToolReceipts(history: Message[], response: string, cleanText: string,
+  results: Array<{ invocation: ToolInvocation; result: ToolResult }>): Message[] {
+  const native = results.filter(({ invocation }) => invocation.source === "native");
+  const text = results.filter(({ invocation }) => invocation.source !== "native");
+  return [...history,
+    ...(native.length ? [{ role: "assistant" as const, content: cleanText, toolCalls: native.map(({ invocation }) => ({ id: invocation.id, name: invocation.name, arguments: invocation.args })) },
+      ...native.map(({ invocation, result }) => ({ role: "tool" as const,
+        content: result.exitCode !== undefined ? `[${result.success ? "Success" : "Error"}; exit code: ${result.exitCode ?? "unknown"}]\n${result.result}` : result.result,
+        toolCallId: invocation.id, toolName: invocation.name, isError: !result.success }))]
+      : [{ role: "assistant" as const, content: response }]),
+    ...(text.length ? [{ role: "user" as const, contextKind: "tool-feedback" as const,
+      content: `Tool results:\n${text.map(({ result }) => `[Tool: ${result.tool}] ${result.success ? "Success" : "Error"}: ${result.result}`).join("\n\n")}\n\nContinue the task using these receipts; do not repeat completed actions.` }] : []),
+  ];
+}
+
+async function runAgentLoop(
   messages: Message[],
   config: CLIConfig,
   cwd: string,
@@ -458,6 +497,7 @@ export async function runAgent(
   let previousInvocationSignature = "";
   let previousStableResult = "";
   let unchangedReadBatches = 0;
+  let unchangedWrites = 0;
   let protocolRepairs = 0;
   let toolProtocolError: string | undefined;
   let emptyResponseRepairs = 0;
@@ -510,6 +550,7 @@ export async function runAgent(
       ...(toolProtocolError ? { toolProtocolError } : {}),
     };
     try { const learned = learning?.finish(!aborted && !budgetExceeded && !hitTurnLimit && !loopDetected && !toolProtocolError); if (learned?.length) result.learned = learned; } catch { /* Learning cannot block the task. */ }
+    options.onCheckpoint?.([...conversation]);
     emit({ type: "completion", result });
     options.onComplete?.(result);
     return result;
@@ -552,7 +593,7 @@ export async function runAgent(
     };
     try {
       conversation.push(...await (options.knowledgeFn ?? prepareKnowledge)({ cwd,
-        query: messages.filter((m) => m.role === "user" && !m.contextKind).at(-1)?.content ?? "", signal, allowed, filterResult }));
+        query: knowledgeQuery(messages), signal, allowed, filterResult }));
     } catch (error) { if (signal?.aborted) return complete(true); throw error; }
     const context = conversation.splice(beforeKnowledge);
     let taskIndex = conversation.length;
@@ -806,14 +847,11 @@ export async function runAgent(
       canDetectLoop && pending.length > 0 ? signature : "";
 
     const turnResults: ToolResult[] = [];
-    const nativeResults: Array<{
-      invocation: ToolInvocation;
-      result: ToolResult;
-    }> = [];
     const invocationResults: Array<{
       invocation: ToolInvocation;
       result: ToolResult;
     }> = [];
+    const turnStartConversation = conversation;
     for (const item of pending) {
       if (signal?.aborted) return complete(true);
       const { invocation } = item;
@@ -966,9 +1004,7 @@ export async function runAgent(
         }
       }
 
-      if (signal?.aborted) return complete(true);
-
-      if (approved && !invocation.parseError && results.length) {
+      if (!signal?.aborted && approved && !invocation.parseError && results.length) {
         const hook = await runRuntimeHooks(hooks, results.every((r) => r.success) ? "PostToolUse" : "PostToolUseFailure", { cwd, session_id: config.sessionId, tool_name: invocation.name, tool_input: invocation.args, tool_response: results }, signal);
         if (hook.messages.length || !hook.allowed) {
           results = results.map((result, index) => index === results.length - 1
@@ -980,12 +1016,24 @@ export async function runAgent(
         turnResults.push(result);
         invocationResults.push({ invocation, result });
         toolCalls.push(result);
-        if (invocation.source === "native") {
-          nativeResults.push({ invocation, result });
-        }
         options.onTool?.(result);
         emit({ type: "tool_result", turn, invocation, result });
+        if (result.noChange) unchangedWrites++;
+        else if (result.success && LOOP_SENSITIVE_TOOLS.has(invocation.name)) unchangedWrites = 0;
       }
+      conversation = appendToolReceipts(turnStartConversation, response, parsedText.cleanResponse, invocationResults);
+      options.onCheckpoint?.([...conversation]);
+      if (signal?.aborted) return complete(true);
+      if (unchangedWrites >= 3) break;
+    }
+
+    if (unchangedWrites >= 3) {
+      loopDetected = true;
+      finalText = "Kein Fortschritt: Dateien wurden dreimal unverändert zum Schreiben angeboten. Bereits vorhandener Inhalt wurde nicht erneut geschrieben. Der Projektstand muss eingelesen und der nächste fehlende Schritt geprüft werden.";
+      conversation.push({ role: "assistant", content: finalText, isError: true });
+      options.onTurnEnd?.(finalText, turnResults);
+      emit({ type: "turn_end", turn, text: finalText, tools: turnResults });
+      break;
     }
 
     const currentStatusAttempt = toolCalls.some(result => result.tool.startsWith("mcp__")
@@ -1006,68 +1054,6 @@ export async function runAgent(
       conversation = [...conversation, { role: "assistant", content: finalText }];
       break;
     }
-
-    const toolFeedback = turnResults
-      .map((result) =>
-        `[Tool: ${result.tool}] ${result.success ? "Success" : "Error"}: ${result.result}`)
-      .join("\n\n");
-
-    const nativeResultIds = new Set(
-      nativeResults.map(({ invocation }) => invocation.id),
-    );
-    const nativeAssistant =
-      nativeResults.length > 0
-        ? [{
-            role: "assistant" as const,
-            content: parsedText.cleanResponse,
-            toolCalls: pending
-              .filter(({ invocation }) =>
-                invocation.source === "native"
-                && nativeResultIds.has(invocation.id))
-              .map(({ invocation }) => ({
-                id: invocation.id,
-                name: invocation.name,
-                arguments: invocation.args,
-              })),
-          }]
-        : [{ role: "assistant" as const, content: response }];
-    const nativeToolMessages = nativeResults.map(({ invocation, result }) => ({
-      role: "tool" as const,
-      content: result.result,
-      toolCallId: invocation.id,
-      toolName: invocation.name,
-      isError: !result.success,
-    }));
-    const textResults = invocationResults
-      .filter(({ invocation }) => invocation.source !== "native")
-      .map(({ result }) => result);
-    const continuationPrompt =
-      "Continue the task. Only call more tools if necessary, otherwise give "
-      + "a short final summary of what you did.";
-    const textFeedback = textResults.length > 0
-      ? [{
-          role: "user" as const,
-          contextKind: "tool-feedback" as const,
-          content:
-            `Tool results:\n${textResults
-              .map((result) =>
-                `[Tool: ${result.tool}] ${result.success ? "Success" : "Error"}: ${result.result}`)
-              .join("\n\n")}\n\n${continuationPrompt}`,
-        }]
-      : nativeResults.length === 0
-        ? [{
-            role: "user" as const,
-            contextKind: "tool-feedback" as const,
-            content: `Tool results:\n${toolFeedback}\n\n${continuationPrompt}`,
-          }]
-        : [];
-
-    conversation = [
-      ...conversation,
-      ...nativeAssistant,
-      ...nativeToolMessages,
-      ...textFeedback,
-    ];
 
     // Read-only/unknown calls may repeat while their output changes (polling).
     // Three identical requests with identical outcomes indicate no progress.

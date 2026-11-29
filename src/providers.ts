@@ -739,8 +739,8 @@ async function* openaiCompatibleStream(
       ...(providerName === "free-models" ? { redirect: "manual" as const } : {}),
     });
   } catch (e) {
-    // Abort/termination errors are expected when user cancels
-    if (signal?.aborted || (e instanceof TypeError && (e.message === "terminated" || e.message === "The operation was aborted"))) {
+    // Only an actual user abort is cancellation; transport failures are errors.
+    if (signal?.aborted) {
       return;
     }
     throw e;
@@ -757,6 +757,7 @@ async function* openaiCompatibleStream(
   const decoder = new TextDecoder();
   let buffer = "";
   let insideThink = false;
+  let completed = false;
   // Accumulator for streamed tool calls (OpenAI sends them incrementally)
   const toolCallAccumulators = new Map<number, { id: string; name: string; arguments: string }>();
 
@@ -764,7 +765,10 @@ async function* openaiCompatibleStream(
     while (true) {
       if (signal?.aborted) break;
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        if (!completed) throw new Error("Modellstream unvollständig beendet: Abschlussmarker fehlt. Werkzeuge dieses Turns wurden nicht ausgeführt.");
+        break;
+      }
 
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n");
@@ -775,7 +779,14 @@ async function* openaiCompatibleStream(
         const trimmed = line.trim();
         if (!trimmed || !trimmed.startsWith("data: ")) continue;
         const data = trimmed.slice(6);
-        if (data === "[DONE]") return;
+        if (data === "[DONE]") {
+          completed = true;
+          for (const [, tc] of [...toolCallAccumulators.entries()].sort(([a], [b]) => a - b)) {
+            yield { type: "tool_call", text: "", toolCall: tc };
+          }
+          toolCallAccumulators.clear();
+          return;
+        }
 
         try {
           const parsed = JSON.parse(data);
@@ -796,8 +807,11 @@ async function* openaiCompatibleStream(
             };
           }
 
+          if (parsed.error) throw new Error("Anbieter meldete einen Fehler im laufenden Modellstream.");
           const choice = parsed.choices?.[0];
           if (!choice) continue;
+          if (choice.finish_reason === "length") throw new Error("Modellantwort unvollständig: Ausgabelimit erreicht. Werkzeuge dieses Turns wurden nicht ausgeführt.");
+          if (choice.finish_reason) completed = true;
 
           const token = choice.delta?.content || "";
           const reasoning = choice.delta?.reasoning_content || "";
@@ -860,19 +874,19 @@ async function* openaiCompatibleStream(
             }
             toolCallAccumulators.clear();
           }
-        } catch {
-          // skip malformed JSON
+        } catch (error) {
+          if (error instanceof SyntaxError) throw new Error("Ungültiges JSON im Modellstream. Werkzeuge dieses Turns wurden nicht ausgeführt.", { cause: error });
+          throw error;
         }
       }
     }
-  } finally {
-    // Flush any remaining tool calls on stream end
-    if (toolCallAccumulators.size > 0) {
-      const sorted = [...toolCallAccumulators.entries()].sort(([a], [b]) => a - b);
-      for (const [, tc] of sorted) {
-        yield { type: "tool_call", text: "", toolCall: { id: tc.id, name: tc.name, arguments: tc.arguments } };
-      }
+  } catch (error) {
+    if (signal?.aborted) return;
+    if (error instanceof TypeError) {
+      throw new Error("Verbindung zum Modell während der Antwort unterbrochen. Bereits ausgeführte Werkzeugschritte bleiben im Verlauf; dieser unvollständige Turn wurde nicht ausgeführt.", { cause: error });
     }
+    throw error;
+  } finally {
     try { await reader.cancel(); } catch {}
   }
 }

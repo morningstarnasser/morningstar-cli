@@ -101,6 +101,12 @@ export async function runPrintMode(prompt, systemPrompt, config, cwd, resumedMes
         try {
             result = await runAgent(messages, { ...config, sessionId }, cwd, {
                 ...io.runnerOptions,
+                onCheckpoint: (current) => {
+                    messages = current;
+                    if (!config.noSessionPersistence)
+                        saveConversation(config.sessionName || content.slice(0, 80), messages, config.model, cwd, sessionId);
+                    io.runnerOptions?.onCheckpoint?.(current);
+                },
                 signal: controller.signal,
                 initialCostUsd: spent,
                 maxTurns: config.maxTurns,
@@ -111,6 +117,9 @@ export async function runPrintMode(prompt, systemPrompt, config, cwd, resumedMes
         catch (error) {
             exitCode = controller.signal.aborted ? 130 : 1;
             const message = error instanceof Error ? error.message : "Provider request failed";
+            messages = [...messages, { role: "assistant", content: `[Lauf fehlgeschlagen: ${message}]`, isError: true }];
+            if (!config.noSessionPersistence)
+                saveConversation(config.sessionName || content.slice(0, 80), messages, config.model, cwd, sessionId);
             if (format === "text")
                 write(`Fehler: ${message}\n`);
             else

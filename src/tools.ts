@@ -81,8 +81,9 @@ export function getBackgroundTaskStatus(taskId: string): ToolResult {
   return {
     tool: "bg_status",
     result: `Task: ${task.id}\nCommand: ${task.command}\nPID: ${task.pid}\nStatus: ${status}\n\n${truncate(output)}`,
-    success: true,
+    success: !task.done || task.exitCode === 0,
     taskId: task.id,
+    exitCode: task.exitCode,
   };
 }
 
@@ -160,6 +161,9 @@ export function writeFile(filePath: string, content: string, cwd: string): ToolR
 
     // Track for undo
     const prev = captureBeforeState(abs);
+    if (prev === content) {
+      return { tool: "write", result: `Unverändert: ${filePath} enthält bereits exakt diesen Inhalt. Keine Datei geschrieben. Lies den Projektstand und prüfe den nächsten fehlenden Schritt statt dieselbe Datei erneut zu schreiben.`, success: true, filePath, linesChanged: 0, noChange: true };
+    }
     trackChange({
       type: "write",
       filePath: abs,
@@ -269,7 +273,7 @@ export async function bash(
   // Background execution via spawn
   if (runInBackground) {
     const taskId = generateTaskId();
-    const child = spawn(bashExecutable(), ["-c", executableCommand], {
+    const child = spawn(bashExecutable(), ["-o", "pipefail", "-c", executableCommand], {
       cwd,
       stdio: ["pipe", "pipe", "pipe"],
       detached: false,
@@ -297,7 +301,7 @@ export async function bash(
   const timeoutMs = Math.min(Math.max((timeout || 30) * 1000, 1000), 600000);
   const maxOutputBytes = 5 * 1024 * 1024;
   return new Promise<ToolResult>((resolveResult) => {
-    const child = spawn(bashExecutable(), ["-c", executableCommand], {
+    const child = spawn(bashExecutable(), ["-o", "pipefail", "-c", executableCommand], {
       cwd,
       stdio: ["pipe", "pipe", "pipe"],
       detached: process.platform !== "win32",

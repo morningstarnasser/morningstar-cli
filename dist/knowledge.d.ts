@@ -1,5 +1,7 @@
 import { type AsyncVaultExec } from "./vault.js";
 import type { Message } from "./types.js";
+/** Continuation/status nudges are not useful retrieval queries or new tasks. */
+export declare function knowledgeQuery(messages: Message[]): string;
 export interface KnowledgeOptions {
     cwd: string;
     query: string;

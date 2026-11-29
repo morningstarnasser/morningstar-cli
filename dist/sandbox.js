@@ -95,7 +95,7 @@ export function sandboxCommand(command, cwd) {
         const profilePath = join(tmpdir(), `morningstar-sandbox-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.sb`);
         writeFileSync(profilePath, profile, "utf-8");
         // Clean up profile after use
-        const wrapped = `sandbox-exec -f ${shellQuote(profilePath)} /bin/sh -c ${shellQuote(command)}; sandbox_status=$?; rm -f ${shellQuote(profilePath)}; exit $sandbox_status`;
+        const wrapped = `sandbox-exec -f ${shellQuote(profilePath)} /bin/bash -o pipefail -c ${shellQuote(command)}; sandbox_status=$?; rm -f ${shellQuote(profilePath)}; exit $sandbox_status`;
         return wrapped;
     }
     if (os === "linux") {
@@ -103,7 +103,7 @@ export function sandboxCommand(command, cwd) {
             .filter(p => existsSync(p))
             .map(p => `--whitelist=${shellQuote(p)}`)
             .join(" ");
-        return `firejail --quiet ${whitelistArgs}${currentConfig.networkAccess ? "" : " --net=none"} -- /bin/sh -c ${shellQuote(command)}`;
+        return `firejail --quiet ${whitelistArgs}${currentConfig.networkAccess ? "" : " --net=none"} -- /bin/bash -o pipefail -c ${shellQuote(command)}`;
     }
     // Enabling a sandbox must never silently degrade to unsandboxed execution.
     return `printf '%s\\n' 'Sandbox aktiviert, aber auf dieser Plattform nicht verfuegbar.' >&2; exit 126`;

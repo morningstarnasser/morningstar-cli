@@ -4,7 +4,7 @@
  * Importing this module never starts the CLI or Telegram gateway. Consumers
  * provide their own configuration, state stores, identity and transport.
  */
-export { runAgent, type AgentLifecycleEvent, type AgentRunOptions, type AgentRunResult, type ApprovalDecision, type NativeToolExecFn, type StreamFn, type TextToolExecFn, type ToolApprovalRequest, type ToolApprovalResponse, type ToolInvocation, } from "./agent-runner.js";
+export { runAgent, AgentRunError, type AgentLifecycleEvent, type AgentRunOptions, type AgentRunResult, type ApprovalDecision, type NativeToolExecFn, type StreamFn, type TextToolExecFn, type ToolApprovalRequest, type ToolApprovalResponse, type ToolInvocation, } from "./agent-runner.js";
 export { streamChat } from "./ai.js";
 export { executeNativeToolCall, executeToolCall, fetchUrl, parseToolCalls, webSearch, type ParsedToolCall, } from "./tools.js";
 export { detectProvider, getModelDisplayName, getProviderApiKeyEnv, getProviderBaseUrl, listInstalledOllamaModels, listProviders, refreshInstalledOllamaModels, type ProviderCatalogEntry, type StreamToken, type UsageData, } from "./providers.js";

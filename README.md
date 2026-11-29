@@ -1,6 +1,6 @@
 # Morningstar CLI
 
-Current release: **1.5.7** (2026-11-27).
+Current release: **1.5.8** (2026-11-29).
 
 A local-first, multi-provider coding assistant for your terminal. Morningstar combines
 editable input, visible tool work, parallel agents, shared skills and private phone access.
@@ -522,3 +522,11 @@ session. Denied tools do not display an invented runtime or exit code.
 Beispiele: `/model free-models/liquid/lfm-3-1.7b:free` und `/model opencode/deepseek-v4.1-flash-free`. Modellnamen sind Beispiele; die aktuelle Auswahl steht in `/model`. Ctrl+R aktualisiert den Katalog. Gelöschte Modelle verschwinden, Abruffehler erzeugen keine erfundenen Einträge. Der Gateway-Katalog zeigt zusätzliche Kontokanäle erst nach deren Einrichtung; OpenCode-Gratis-Modelle und Gateway-Routing-Kombinationen werden dort nicht zusätzlich angeboten.
 
 Gratis-Kontingente können erschöpft sein. Ein HTTP-429 ist eine Anbietergrenze, kein erfolgreicher Auftrag. Die CLI umgeht weder Kontingente noch Client-Zugangsschranken. Datenverarbeitung und mögliche Protokollierung richten sich nach dem ausgewählten Anbieter; für erste Tests synthetische Daten verwenden. Neue Provider werden nicht automatisch zum Standardmodell.
+
+## Reliable continuation (1.5.8)
+
+Executed tool calls and their results are checkpointed during a run. If a later model request fails, the interactive session and print-mode history keep those receipts for continuation. Incomplete OpenAI-compatible streams fail explicitly and do not execute their unfinished tool turn. The headless API exposes `onCheckpoint` and `AgentRunError.messages` for callers that persist their own sessions.
+
+Bash uses `pipefail`, including background and sandbox execution: a failing test piped through `tail` stays a failure. Exit codes are included in model feedback. Commands can still explicitly handle or override failures, so scripts must propagate their intended status. Identical file writes leave the file untouched; three unchanged write attempts without an intervening successful mutating tool stop the run with a no-progress report.
+
+Short continuation messages such as `weiter` reuse the previous substantive task for knowledge retrieval. These safeguards preserve evidence and prevent specific loops; they do not guarantee a model's reasoning or generated application is correct.

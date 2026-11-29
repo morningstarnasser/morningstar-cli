@@ -3002,6 +3002,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
         let autonomousTree = null;
         let allResponseText = "";
         let lastSavedTurn = 0;
+        let latestCheckpoint = newMessages;
         const getTurnBuffer = (turn) => {
             const existing = turnBuffers.get(turn);
             if (existing)
@@ -3032,11 +3033,19 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
             const partial = turnBuffers.get(partialTurn);
             if (!partial || (!partial.content && !partial.reasoning))
                 return;
-            saveResponseToOutput(filterToolTagsForDisplay(partial.content), partial.reasoning, partial.startedAt);
+            // An interrupted stream is not a completed assistant response.
+            const text = filterToolTagsForDisplay(partial.content);
+            addOutput({ type: "info", content: `Unvollständige Antwort (kein Abschluss):\n${text || "Der Modelllauf endete während der Verarbeitung."}` });
             lastSavedTurn = partialTurn;
         };
         try {
             const result = await runAgent(newMessages, runnerConfig, cwd, {
+                onCheckpoint: (current) => {
+                    latestCheckpoint = current;
+                    session.update(current, activeConfig.model);
+                    session.save();
+                    setMessages(current);
+                },
                 signal,
                 initialCostUsd: getSessionCosts().totalCost,
                 maxTurns: chatOnly ? 1 : maxTurns,
@@ -3244,7 +3253,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
             persistLatestPartialTurn();
             if (signal.aborted) {
                 setMessages([
-                    ...newMessages,
+                    ...latestCheckpoint,
                     { role: "assistant", content: steeringRef.current ? "[Für eine neue Nutzernachricht unterbrochen. Der bisherige Auftrag bleibt aktiv; neue Hinweise berücksichtigen.]" : ABORTED_TURN_MARKER },
                 ]);
             }
@@ -3252,7 +3261,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
                 const errorMessage = e.message;
                 addOutput({ type: "error", content: `Fehler: ${errorMessage}` });
                 setMessages([
-                    ...newMessages,
+                    ...latestCheckpoint,
                     {
                         role: "assistant",
                         content: `[Der vorherige Lauf ist mit einem Fehler beendet worden: ${errorMessage}]`,

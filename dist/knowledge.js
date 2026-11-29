@@ -1,12 +1,20 @@
 import { recallVault } from "./runtime/recall-cache.js";
 import { discoverSkills } from "./skill-catalog.js";
 import { buildVaultArgs, parseVaultHits } from "./vault.js";
+/** Continuation/status nudges are not useful retrieval queries or new tasks. */
+export function knowledgeQuery(messages) {
+    const continuation = /^(?:weiter(?:\s+machen)?|mach\s+weiter|continue|go\s+on|noch\s+dran|bist\s+du\s+noch\s+dran|still\s+working|ok(?:ay)?|[?.!]+)[\s?.!]*$/i;
+    return [...messages].reverse().find(message => message.role === "user" && !message.contextKind
+        && message.content.trim() && !continuation.test(message.content.trim()))?.content ?? "";
+}
 /** Metadata and short public excerpts only. Full procedures stay lazy-loaded. */
 export async function prepareKnowledge(options) {
     const { cwd, signal, allowed } = options;
     const parts = [];
     const stopWords = new Set("der die das den dem des und oder aber mit für von zum zur ein eine einen bitte soll sollen kann kannst unsere unser all alle alles machen mach nutzen the and for with please use should can our this that".split(" "));
     const terms = [...new Set(options.query.toLowerCase().match(/[\p{L}\p{N}_-]{3,}/gu) ?? [])].filter((term) => !stopWords.has(term)).slice(0, 12);
+    if (!terms.length)
+        return [];
     const skillCommand = "search " + terms.join(" ");
     if (await allowed("skill", skillCommand)) {
         const catalog = discoverSkills(cwd);
