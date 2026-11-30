@@ -32,6 +32,7 @@ export class TerminalViewport {
     pendingUpdates = 0;
     footerTimer;
     disposed = false;
+    pendingResize;
     searching = false;
     searchQuery = "";
     searchMatches = [];
@@ -45,6 +46,16 @@ export class TerminalViewport {
     feed(data) {
         if (this.disposed)
             return;
+        if (this.pendingResize) {
+            const pending = this.pendingResize;
+            void pending.then(() => this.writeInput(data));
+            return;
+        }
+        this.writeInput(data);
+    }
+    writeInput(data) {
+        if (this.disposed)
+            return;
         this.terminal.write(data);
         if (this.active) {
             this.pendingUpdates++;
@@ -56,7 +67,11 @@ export class TerminalViewport {
                 }, 100);
         }
     }
-    flush() { return new Promise(resolve => this.terminal.write("", resolve)); }
+    async flush() {
+        await this.pendingResize;
+        if (!this.disposed)
+            await new Promise(resolve => this.terminal.write("", resolve));
+    }
     lines(terminal = this.terminal, start = 0, end = terminal.buffer.active.length) {
         const buffer = terminal.buffer.active, lines = [];
         for (let y = start; y < Math.min(end, buffer.length); y++) {
@@ -210,7 +225,7 @@ export class TerminalViewport {
     }
     async leave() {
         this.options.workspace?.close();
-        if (!this.active)
+        if (!this.active && !this.pendingResize)
             return;
         await this.flush();
         if (this.disposed)
@@ -360,6 +375,7 @@ export class TerminalViewport {
         const range = overlay ? this.bounds() : null;
         let result = "";
         const rows = [];
+        const clearRow = this.paintedRows.length ? "" : `${CSI}2K`;
         const visible = this.terminal.rows - (overlay ? 1 + this.pinnedHeight : 0);
         const matchesByRow = new Map();
         if (overlay && this.searching)
@@ -371,7 +387,7 @@ export class TerminalViewport {
                 }
             }
         for (let y = 0; y < visible; y++) {
-            result = `${CSI}${y + 1};1H${CSI}0m`;
+            result = `${CSI}${y + 1};1H${CSI}0m${clearRow}`;
             let previous = "";
             const cells = lines[top + y]?.cells ?? [];
             for (let x = 0; x < Math.min(cells.length, this.terminal.cols); x++) {
@@ -397,7 +413,7 @@ export class TerminalViewport {
         if (overlay) {
             const live = this.pinnedHeight ? this.liveFrame() : undefined;
             for (let y = visible; y < this.terminal.rows - 1; y++) {
-                result = `${CSI}${y + 1};1H${CSI}0m`;
+                result = `${CSI}${y + 1};1H${CSI}0m${clearRow}`;
                 const cells = live?.lines[(live?.top ?? 0) + y]?.cells ?? [];
                 for (const cell of cells)
                     if (cell.width)
@@ -409,7 +425,9 @@ export class TerminalViewport {
             rows.push(this.footer());
         }
         const changes = rows.filter((row, index) => row !== this.paintedRows[index]).join("");
-        this.paintedRows = rows;
+        // Erasing is only needed after invalidation (resize/overlay transition),
+        // not on steady frames where it would cause needless flashing.
+        this.paintedRows = clearRow ? rows.map(row => row.replace(`${CSI}2K`, "")) : rows;
         return changes ? `${CSI}?2026h${CSI}?25l${changes}${CSI}0m${CSI}?2026l` : "";
     }
     footer() {
@@ -442,7 +460,7 @@ export class TerminalViewport {
     resize(columns, rows) {
         if (this.disposed)
             return;
-        this.paintedRows = [];
+        const dockHeight = Math.ceil(this.options.dockHeight?.() ?? 0);
         if (this.active)
             this.options.write(`${CSI}?1049l`);
         this.active = false;
@@ -452,23 +470,35 @@ export class TerminalViewport {
         this.detailTitle = "";
         this.searching = false;
         this.searchMatches = [];
-        // xterm 6 flushes pending writes synchronously before reflow. Resize must run
-        // before Ink's resize listener emits its first frame at the new dimensions.
-        const dockHeight = Math.ceil(this.options.dockHeight?.() ?? 0);
-        if (dockHeight) {
-            const buffer = this.terminal.buffer.active;
-            // Ink redraws its dynamic region after resize. Erase it before xterm can
-            // reflow old full-width borders into orphan rows above the new composer.
-            this.terminal.write(`\x1b7${CSI}${Math.max(1, buffer.cursorY - dockHeight + 1)};1H${CSI}J\x1b8`);
-        }
-        this.terminal.resize(columns, rows);
-        if (this.options.workspace?.active) {
-            this.active = true;
-            this.options.write(`${CSI}?1049h`);
-            this.paint();
-        }
-        else
-            void this.renderLive();
+        const apply = async () => {
+            await new Promise(resolve => this.terminal.write("", resolve));
+            if (this.disposed)
+                return;
+            this.paintedRows = [];
+            // xterm writes asynchronously. Drain and erase the old dynamic region before
+            // reflow; feed() queues Ink's new-width frames until this has completed.
+            if (dockHeight) {
+                const buffer = this.terminal.buffer.active;
+                // Ink redraws its dynamic region after resize. Erase it before xterm can
+                // reflow old full-width borders into orphan rows above the new composer.
+                await new Promise(resolve => this.terminal.write(`\x1b7${CSI}${Math.max(1, buffer.cursorY - dockHeight + 1)};1H${CSI}J\x1b8`, resolve));
+            }
+            if (this.disposed)
+                return;
+            this.terminal.resize(columns, rows);
+            if (this.options.workspace?.active) {
+                this.active = true;
+                this.options.write(`${CSI}?1049h`);
+                this.paint();
+            }
+            else
+                void this.renderLive();
+        };
+        const task = this.pendingResize ? this.pendingResize.then(apply) : apply();
+        this.pendingResize = task;
+        void task.finally(() => { if (this.pendingResize === task)
+            this.pendingResize = undefined; });
+        return task;
     }
     dispose() {
         this.options.workspace?.close();

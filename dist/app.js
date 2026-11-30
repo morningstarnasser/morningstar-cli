@@ -3507,6 +3507,6 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
                                         && !showModelPicker
                                         && !showLoginPicker
                                         && !pendingKeyOption
-                                        && !oauthRunning }, sessionEpoch) }), showStatusLine && (_jsxs(_Fragment, { children: [_jsx(StatusLine, { cwd: cwd, model: config.model, provider: config.provider || detectProvider(config.model), activeAgent: activeAgent, activeSkill: activeSkill?.name || null, vimMode: vimMode, fastMode: Boolean(config.fast), debugMode: debugMode, remainingBudget: config.maxBudgetUsd ? getRemainingBudget(config.maxBudgetUsd) : undefined }), terminalDensity === "wide" ? (_jsx(Box, { marginLeft: 1, children: _jsx(ContextRadar, { messages: messages }) })) : null] }))] })] })] }));
+                                        && !oauthRunning }, sessionEpoch) }), showStatusLine && (_jsxs(_Fragment, { children: [_jsx(StatusLine, { cwd: cwd, sessionStart: sessionStart, model: config.model, provider: config.provider || detectProvider(config.model), activeAgent: activeAgent, activeSkill: activeSkill?.name || null, vimMode: vimMode, fastMode: Boolean(config.fast), debugMode: debugMode, remainingBudget: config.maxBudgetUsd ? getRemainingBudget(config.maxBudgetUsd) : undefined }), terminalDensity === "wide" ? (_jsx(Box, { marginLeft: 1, children: _jsx(ContextRadar, { messages: messages }) })) : null] }))] })] })] }));
 }
 //# sourceMappingURL=app.js.map

@@ -1,6 +1,6 @@
 # Morningstar CLI
 
-Current release: **1.7.0** (2026-11-30).
+Current release: **1.7.1** (2026-11-30).
 
 A local-first, multi-provider coding assistant for your terminal. Morningstar combines
 editable input, visible tool work, parallel agents, shared skills and private phone access.
@@ -619,3 +619,27 @@ deny rules remain effective in every mode.
 For app-restricted jobs, use `--permission-mode dontAsk` with argument-scoped
 `--allowedTools` rules for the chosen backend and app. `--yolo` permits tools
 broadly and does not isolate the agent to an app named in the prompt.
+
+
+## Workspace footer (1.7.1)
+
+The pinned footer shows the current folder, Git line changes and CLI uptime:
+
+```text
+📁 ExampleProject │ +5142 -20 │ ⏳ 12h 58m
+```
+
+The example numbers are illustrative. Actual additions are green and removals red,
+with explicit `+`/`-` signs. Counts are the net diff of tracked files against HEAD,
+including staged and unstaged changes without counting them twice. Untracked files
+are included only after `git add`; submodule internals are excluded. Binary changes
+are labelled `bin`. A folder outside Git shows `kein Git`, an initial repository
+without a commit shows `Git ohne HEAD`, and failed reads show `Git ?`.
+
+Git refreshes every five seconds after the previous read completes. Folder changes
+invalidate previous counts; reads time out and are cancelled when leaving. Background
+reads disable external diff, text conversion, clean/process filters and fsmonitor.
+The duration runs from this CLI process's start, including idle time; opening a saved
+conversation does not add its historical runtime. Seconds are shown below one minute,
+then minutes, then hours/minutes. Long folder names shorten in narrow terminals.
+`/statusline` toggles this footer along with the existing model status.

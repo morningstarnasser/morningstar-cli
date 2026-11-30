@@ -3641,6 +3641,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
           <>
             <StatusLine
               cwd={cwd}
+              sessionStart={sessionStart}
               model={config.model}
               provider={config.provider || detectProvider(config.model)}
               activeAgent={activeAgent}

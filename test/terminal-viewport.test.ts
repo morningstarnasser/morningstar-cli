@@ -153,3 +153,26 @@ test("clicking the counted output marker opens every omitted line", async t => {
   assert.equal(view.modal, true); assert.match(output, /last omitted line/);
   await view.leave(); assert.equal(view.modal, false);
 });
+
+test("resize drains old output and clears the old dock before reflow and queued new frames", async t => {
+  const { default: escapes } = await import("ansi-escapes");
+  const screen = new xterm.Terminal({ cols: 120, rows: 18, allowProposedApi: true });
+  let height = 8;
+  const view = new TerminalViewport({ columns: 120, rows: 18, dockHeight: () => height, write: s => screen.write(s) });
+  t.after(() => { view.dispose(); screen.dispose(); });
+  const old = ["─".repeat(118), "> draft", "─".repeat(118), "Normal mode", "Keyboard hints", "Folder +3 -1", "Model", "Context OLD"].join("\n");
+  view.feed(Array.from({ length: 25 }, (_, i) => `history ${i}\n`).join("") + old + "\n");
+  // Deliberately resize before the asynchronous terminal write has drained.
+  screen.resize(40, 18); view.resize(40, 18);
+  height = 7;
+  view.feed(escapes.eraseLines(9) + ["─".repeat(38), "> draft", "─".repeat(38), "Normal mode", "Keyboard hints", "Folder +3 -1", "Model"].join("\n") + "\n");
+  await view.renderLive(); await new Promise<void>(r => screen.write("", r));
+  const all = Array.from({ length: view.terminal.buffer.active.length }, (_, i) => view.terminal.buffer.active.getLine(i)!.translateToString(true)).join("\n");
+  assert.equal((all.match(/> draft/g) ?? []).length, 1);
+  assert.equal((all.match(/─{38}/g) ?? []).length, 2);
+  assert.doesNotMatch(all, /Context OLD/);
+  assert.match(all, /history 24/);
+  const visible = Array.from({ length: 18 }, (_, i) => screen.buffer.active.getLine(screen.buffer.active.baseY + i)!.translateToString(true)).join("\n");
+  assert.equal((visible.match(/> draft/g) ?? []).length, 1);
+  assert.match(visible, /Folder \+3 -1/);
+});

@@ -31,6 +31,7 @@ export declare class TerminalViewport {
     private pendingUpdates;
     private footerTimer;
     private disposed;
+    private pendingResize;
     searching: boolean;
     private searchQuery;
     private searchMatches;
@@ -38,6 +39,7 @@ export declare class TerminalViewport {
     active: boolean;
     constructor(options: ViewportOptions);
     feed(data: string | Uint8Array): void;
+    private writeInput;
     flush(): Promise<void>;
     private lines;
     /** Project the dynamic Ink region against the bottom without adding padding
@@ -68,7 +70,7 @@ export declare class TerminalViewport {
     private frame;
     private footer;
     paint(): void;
-    resize(columns: number, rows: number): void;
+    resize(columns: number, rows: number): Promise<void> | undefined;
     dispose(): void;
 }
 //# sourceMappingURL=terminal-viewport.d.ts.map

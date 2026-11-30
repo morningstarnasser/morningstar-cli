@@ -1,6 +1,6 @@
 import React from "react";
 import { Box, Text } from "ink";
-import { homedir } from "node:os";
+import { WorkspaceStatus } from "./WorkspaceStatus.js";
 import { useTheme } from "../hooks/useTheme.js";
 import { useTerminalColumns } from "../hooks/useTerminalColumns.js";
 import { getSessionCosts, isFreeTier } from "../cost-tracker.js";
@@ -10,6 +10,7 @@ import { fitText, getProviderLocation, getTerminalDensity } from "../tui-layout.
 
 interface StatusLineProps {
   cwd: string;
+  sessionStart: number;
   model: string;
   provider: string;
   activeAgent: string | null;
@@ -21,10 +22,6 @@ interface StatusLineProps {
   contextTokens?: number;
   contextMax?: number;
   tps?: number;
-}
-
-function shortenCwd(cwd: string, maxLength: number): string {
-  return fitText(cwd.replace(homedir(), "~"), maxLength);
 }
 
 function contextBar(used: number, max: number, width: number): {
@@ -42,6 +39,7 @@ function contextBar(used: number, max: number, width: number): {
 
 export function StatusLine({
   cwd,
+  sessionStart,
   model,
   provider,
   activeAgent,
@@ -59,7 +57,6 @@ export function StatusLine({
   const density = getTerminalDensity(columns);
   const location = getProviderLocation(provider);
   const locationColor = location === "local" ? success : location === "subscription" ? accent : info;
-  const shortCwd = shortenCwd(cwd, density === "compact" ? 16 : density === "comfortable" ? 22 : 42);
   const shortModel = fitText(
     getModelDisplayName(model),
     density === "compact" ? 17 : density === "comfortable" ? 22 : 38,
@@ -86,9 +83,8 @@ export function StatusLine({
 
   return (
     <Box flexDirection="column" marginLeft={1}>
-      <Text>
-        <Text color={accent}>{shortCwd}</Text>
-        <Text color={dim}>  ·  </Text>
+      <WorkspaceStatus cwd={cwd} sessionStart={sessionStart} />
+      <Text wrap="truncate-end">
         <Text color={primary}>{shortModel}</Text>
         <Text color={dim}> </Text>
         <Text color={locationColor}>[{location}]</Text>
