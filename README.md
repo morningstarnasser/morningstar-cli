@@ -1,6 +1,6 @@
 # Morningstar CLI
 
-Current release: **1.6.0** (2026-11-30).
+Current release: **1.7.0** (2026-11-30).
 
 A local-first, multi-provider coding assistant for your terminal. Morningstar combines
 editable input, visible tool work, parallel agents, shared skills and private phone access.
@@ -541,34 +541,58 @@ Bash uses `pipefail`, including background and sandbox execution: a failing test
 Short continuation messages such as `weiter` reuse the previous substantive task for knowledge retrieval. These safeguards preserve evidence and prevent specific loops; they do not guarantee a model's reasoning or generated application is correct.
 
 
-## Browser and computer tools (1.6.0)
+## Standard browser and computer tools (1.7.0)
 
-Morningstar can use connected computer-control MCP servers from any terminal,
-including Terminal, iTerm, VS Code and cmux. It does not require a cmux-launched
-session. The backend must be installed and have the operating system permissions
-needed to inspect and control the chosen apps. Connecting a backend does not
-bypass Morningstar's tool permissions.
+Browser and desktop discovery is enabled by default in every terminal: Terminal,
+PowerShell, Windows Terminal, Linux shells, VS Code and cmux. The bundled
+Playwright MCP uses a separate, temporary browser profile; it does not inherit
+logins or take over your existing tabs. Explicit cmux targets use `cmux_browser`;
+existing external browser windows use the native desktop backend.
 
-On macOS, an installed KimiCU backend can be registered in the user's private
-`~/.morningstar/settings.json` (merge this entry into existing settings):
+| Platform | Browser | Native desktop |
+| --- | --- | --- |
+| macOS | Installed Chrome/Edge or downloaded Chromium | Detects separately installed KimiCU; user grants Accessibility/Screen Recording |
+| Windows | Installed Chrome/Edge or downloaded Chromium | `setup desktop` installs Windows-MCP 0.9.0 in an isolated Python 3.14 environment using `uv` |
+| Linux X11 | Installed Chromium/Chrome or downloaded Chromium | Built-in stdio backend requires `xdotool`, `wmctrl`, ImageMagick `import` and a live `DISPLAY` |
+| Linux Wayland/headless | Browser supported, headless without a desktop | Native Wayland control is not supported; a compatible custom MCP may be configured |
 
-```json
-{
-  "mcpServers": {
-    "computer": {
-      "command": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
-      "args": ["mcp", "-s", "user"],
-      "autoConnect": true
-    }
-  }
-}
+```sh
+morningstar computer status
+morningstar computer setup browser
+morningstar computer setup desktop
+morningstar computer probe browser
+morningstar computer probe desktop
+morningstar computer off
+morningstar computer on
 ```
 
-Restart Morningstar after changing startup configuration. `tool_search` discovers
-`list_apps`, `get_app_state`, clicks, typing and other tools from the connected
-backend. This can control external browsers and native apps. KimiCU remains a
-separate installation; Morningstar does not bundle it or grant macOS permissions.
-Other platforms need a compatible computer/browser MCP backend of their own.
+The same commands work inside a session as `/computer status`, `/computer off`,
+and so on. `/computer off` disconnects the two default backends immediately;
+restart after `on` or installation. `status --json` reports detection, while
+`probe` performs a read-only backend call. Detection alone does not verify OS
+permissions or control of an unlocked desktop. Windows SSH Session 0 cannot
+control the logged-in user's desktop: start Morningstar in that user's terminal.
+Windows-MCP retains its desktop-control consent and user-takeover mechanisms.
+
+No browser or Python download happens at ordinary startup. Browser setup downloads
+Chromium only when no supported installed executable is found; Linux system
+libraries may need administrator installation. Windows desktop setup requires
+`uv`. KimiCU remains a separate application, not a bundled component.
+Docker browser tests require a non-root user and the [Playwright seccomp profile](https://playwright.dev/docs/docker#crawling-and-scraping) so Chromium can retain its sandbox.
+
+Existing `mcpServers.browser` and `mcpServers.computer` settings take precedence.
+Global settings can disable either default independently:
+
+```json
+{"computer":{"browser":true,"desktop":false,"headless":false}}
+```
+
+The feature does not open a network listener or enable a login service. All calls
+retain Morningstar's existing tool permissions. X11 input requires a fresh,
+one-use snapshot bound to the exact window, PID and geometry; some applications
+ignore synthetic X11 events. The agent must read back results before claiming
+success. Playwright actions may return snapshot file links; `browser_snapshot`
+without `filename` returns the current DOM text directly.
 
 Use an accessibility snapshot (`mode: "ax"`) with text-only models. Valid inline
 MCP screenshots are now passed as real image attachments to the selected provider;

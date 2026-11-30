@@ -1,4 +1,10 @@
 export interface MorningstarSettings {
+    computer?: {
+        enabled?: boolean;
+        browser?: boolean;
+        desktop?: boolean;
+        headless?: boolean;
+    };
     permissions?: {
         allow?: string[];
         deny?: string[];
@@ -37,6 +43,8 @@ export declare function loadGlobalSettings(): MorningstarSettings;
 export declare function loadProjectSettings(cwd: string): MorningstarSettings;
 export declare function mergeSettings(global: MorningstarSettings, local: MorningstarSettings): MorningstarSettings;
 export { loadSettings } from "./settings-sources.js";
+/** Preserve other global settings; invalid files and symlinks fail closed. */
+export declare function updateGlobalComputerSettings(patch: NonNullable<MorningstarSettings["computer"]>): void;
 export declare function initProjectSettings(cwd: string): string;
 export declare function isToolAllowed(tool: string, settings: MorningstarSettings): "allow" | "deny" | "ask";
 export declare function isCommandAllowed(command: string, settings: MorningstarSettings): "allow" | "deny" | "ask";

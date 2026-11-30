@@ -16,6 +16,7 @@ import { homedir } from "node:os";
 // ─── Types ──────────────────────────────────────────────────
 
 export interface MorningstarSettings {
+  computer?: { enabled?: boolean; browser?: boolean; desktop?: boolean; headless?: boolean };
   permissions?: {
     allow?: string[];
     deny?: string[];
@@ -217,6 +218,7 @@ export function mergeSettings(global: MorningstarSettings, local: MorningstarSet
     // MCP commands spawn child processes. Project-local settings are untrusted,
     // so they must never add or shadow globally approved MCP server definitions.
     mcpServers: global.mcpServers ? { ...global.mcpServers } : undefined,
+    computer: global.computer ? { ...global.computer } : undefined,
     allowManagedPermissionRulesOnly: global.allowManagedPermissionRulesOnly,
     allowManagedHooksOnly: global.allowManagedHooksOnly,
     disableAllHooks: global.disableAllHooks,
@@ -228,6 +230,15 @@ export function mergeSettings(global: MorningstarSettings, local: MorningstarSet
 }
 
 export { loadSettings } from "./settings-sources.js";
+
+/** Preserve other global settings; invalid files and symlinks fail closed. */
+export function updateGlobalComputerSettings(patch: NonNullable<MorningstarSettings["computer"]>): void {
+  ensurePrivateDirectory(GLOBAL_DIR);
+  assertRegularFileOrMissing(GLOBAL_SETTINGS);
+  const settings = existsSync(GLOBAL_SETTINGS) ? JSON.parse(readFileSync(GLOBAL_SETTINGS, "utf8")) : {};
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error("Invalid global settings object");
+  writePrivateJson(GLOBAL_SETTINGS, { ...settings, computer: { ...settings.computer, ...patch } });
+}
 
 // ─── Init ───────────────────────────────────────────────────
 

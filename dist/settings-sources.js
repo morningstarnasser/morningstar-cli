@@ -12,7 +12,7 @@ function object(value, name) {
 /** Validate the settings we execute; never turn malformed rules into empty permissions. */
 export function parseSettings(value, source = "settings") {
     object(value, source);
-    const supported = new Set(["$schema", "permissions", "model", "provider", "temperature", "maxTokens", "customInstructions", "env", "allowedTools", "deniedTools", "hooks", "mcpServers", "allowManagedPermissionRulesOnly", "allowManagedHooksOnly", "disableAllHooks", "sandbox", "language", "outputStyle", "trustedHooks", "managedPermissionMode"]);
+    const supported = new Set(["$schema", "permissions", "model", "provider", "temperature", "maxTokens", "customInstructions", "env", "allowedTools", "deniedTools", "hooks", "mcpServers", "computer", "allowManagedPermissionRulesOnly", "allowManagedHooksOnly", "disableAllHooks", "sandbox", "language", "outputStyle", "trustedHooks", "managedPermissionMode"]);
     const unknown = Object.keys(value).filter((key) => !supported.has(key));
     if (unknown.length)
         throw new Error(`${source}: unsupported settings: ${unknown.join(", ")}`);
@@ -54,6 +54,13 @@ export function parseSettings(value, source = "settings") {
     }
     if (value.hooks !== undefined)
         validateHooks(value.hooks);
+    if (value.computer !== undefined) {
+        object(value.computer, `${source}.computer`);
+        for (const [key, entry] of Object.entries(value.computer)) {
+            if (!["enabled", "browser", "desktop", "headless"].includes(key) || typeof entry !== "boolean")
+                throw new Error(`${source}.computer: only boolean enabled/browser/desktop/headless controls are supported`);
+        }
+    }
     if (value.mcpServers !== undefined) {
         object(value.mcpServers, `${source}.mcpServers`);
         for (const [name, server] of Object.entries(value.mcpServers)) {
@@ -135,6 +142,7 @@ function trustedMerge(lower, upper) {
             disableBypassPermissionsMode: upper.permissions?.disableBypassPermissionsMode ?? lower.permissions?.disableBypassPermissionsMode,
         },
         mcpServers: { ...lower.mcpServers, ...upper.mcpServers },
+        computer: { ...lower.computer, ...upper.computer },
         sandbox: upper.sandbox ?? lower.sandbox,
         disableAllHooks: upper.disableAllHooks ?? lower.disableAllHooks,
         trustedHooks: mergeSettings({ hooks: lower.trustedHooks ?? lower.hooks }, { hooks: upper.hooks }).hooks,

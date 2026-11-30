@@ -1,0 +1,1 @@
+{"version":3,"file":"computer-cli.d.ts","sourceRoot":"","sources":["../src/computer-cli.ts"],"names":[],"mappings":"AAQA,MAAM,WAAW,qBAAqB;IAAG,IAAI,EAAE,MAAM,CAAC;IAAC,MAAM,EAAE,MAAM,CAAA;CAAE;AACvE,wBAAsB,eAAe,CAAC,IAAI,EAAE,MAAM,EAAE,EAAE,GAAG,SAAgB,GAAG,OAAO,CAAC,qBAAqB,CAAC,CAiDzG;AAED,wBAAsB,cAAc,CAAC,IAAI,EAAE,MAAM,EAAE,GAAG,OAAO,CAAC,MAAM,CAAC,CAGpE"}

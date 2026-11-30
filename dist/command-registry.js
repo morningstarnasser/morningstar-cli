@@ -449,6 +449,7 @@ export const MORNINGSTAR_COMMANDS = Object.freeze([
     seed("integrations.mcp-tools", "mcp tools", "integrations", "Verfuegbare MCP Tools anzeigen", "/mcp tools", { whenBusy: "queue" }),
     seed("integrations.plugins", "plugins", "integrations", "Installierte Plugins anzeigen", "/plugins", { aliases: ["plugin"] }),
     seed("integrations.chrome", "chrome", "integrations", "Chrome Integration anzeigen", "/chrome [launch [url]]", { whenBusy: "queue" }),
+    seed("integrations.computer", "computer", "integrations", "Computer und Browser einrichten oder prüfen", "/computer [status|setup browser|setup desktop|on|off|probe browser|probe desktop]", { whenBusy: "queue" }),
     seed("integrations.sandbox", "sandbox", "integrations", "Sandbox-Status anzeigen oder wechseln", "/sandbox [on|off]"),
     seed("system.doctor", "doctor", "system", "Setup diagnostizieren", "/doctor", { aliases: ["checkup"], whenBusy: "queue" }),
     seed("system.audit", "audit", "system", "Tiefere Systemanalyse ausfuehren", "/audit", { whenBusy: "queue" }),

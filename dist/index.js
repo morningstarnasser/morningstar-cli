@@ -37,6 +37,15 @@ import { program } from "commander";
 // ─── Subcommand Routing (telegram gateway / cron) ────────
 // Handled before commander/Ink so the interactive path stays untouched.
 const subcommand = process.argv[2];
+if (subcommand === "computer") {
+    const { runComputerCli } = await import("./computer-cli.js");
+    process.exit(await runComputerCli(process.argv.slice(3)));
+}
+if (subcommand === "computer-x11-mcp") {
+    const { serveX11MCP } = await import("./runtime/x11-mcp.js");
+    await serveX11MCP();
+    process.exit(0);
+}
 if (subcommand === "update") {
     const { runUpdateCli } = await import("./update-cli.js");
     process.exit(await runUpdateCli(process.argv.slice(3)));
@@ -73,14 +82,14 @@ if (subcommand === "cron") {
     process.exit(0);
 }
 // ─── Config ──────────────────────────────────────────────
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const sessionStart = Date.now();
 // ─── CLI Setup ───────────────────────────────────────────
 program
     .name("morningstar")
     .description("Morningstar AI - Multi-Provider Terminal Coding Assistant")
     .version(VERSION)
-    .addHelpText("after", "\nUpdates: morningstar update [--check] [--json]")
+    .addHelpText("after", "\nUpdates: morningstar update [--check] [--json]\nComputer: morningstar computer [status|on|off|setup browser|setup desktop|probe browser|probe desktop]")
     .argument("[prompt...]", "Initial prompt")
     .option("-w, --worktree [name]", "Create an isolated Git worktree from HEAD")
     .option("-k, --api-key <key>", "API Key (sichtbar in der Prozessliste; Umgebungsvariable bevorzugen)")
@@ -151,11 +160,14 @@ if (opts.worktree) {
     opts.dir = cwd;
     console.error(`Worktree: ${cwd} (branch ${worktree.branch}; preserved on exit)`);
 }
-const projectSettings = loadSettings(cwd, {
+const rawProjectSettings = loadSettings(cwd, {
     sources: opts.settingSources === undefined ? undefined : String(opts.settingSources).split(",").map((s) => s.trim()).filter(Boolean),
     settings: opts.settings,
     trustProject: opts.trustProject === true,
 });
+// Capture trusted desktop environment before any project .env is applied.
+const { withComputerDefaults } = await import("./computer-defaults.js");
+const projectSettings = withComputerDefaults(rawProjectSettings);
 if (!["text", "stream-json"].includes(opts.inputFormat))
     throw new Error("Invalid --input-format");
 if (!["text", "json", "stream-json"].includes(opts.outputFormat))
@@ -242,6 +254,7 @@ if (config.forkSession) {
 const { connectConfiguredMCPServers, disconnectAllMCPServers } = await import("./mcp.js");
 if (!chatOnly && !config.sandbox) {
     const failures = await connectConfiguredMCPServers(projectSettings);
+    baseSystemPrompt += "\n\nStandard browser/computer tools are discovered through tool_search. Run morningstar computer status for setup diagnostics. The built-in browser owns an isolated profile; it is not the user's existing authenticated browser tab. Use cmux_browser or the native desktop backend for explicitly referenced existing windows. Never launch commands by typing into another agent's terminal. Native Linux X11 actions require a fresh one-use snapshot. All backend tools retain normal permissions.";
     for (const failure of failures)
         console.error(failure);
     if (failures.length)

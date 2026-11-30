@@ -2197,6 +2197,16 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
                 return true;
             }
             // ── /chrome — Chrome Integration ──
+            case "/computer": {
+                void import("./computer-cli.js").then(async ({ computerCommand }) => {
+                    const result = await computerCommand(parts.slice(1), cwd);
+                    if (result.code === 0 && parts[1] === "off") {
+                        await Promise.all([disconnectMCPServer("browser"), disconnectMCPServer("computer")]);
+                    }
+                    addOutput({ type: result.code === 0 ? "info" : "error", content: result.output });
+                }).catch(error => addOutput({ type: "error", content: `Computer: ${error.message}` }));
+                return true;
+            }
             case "/chrome": {
                 if (parts[1]?.toLowerCase() === "launch") {
                     const url = parts[2] || undefined;
