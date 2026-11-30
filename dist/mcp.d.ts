@@ -1,5 +1,6 @@
 import { type MCPServerConfig, type MCPTool, type MCPToolCallResult } from "./mcp-client.js";
 import type { MorningstarSettings } from "./settings.js";
+import type { ImageAttachment } from "./types.js";
 export declare const MCP_TOOL_PREFIX = "mcp__";
 export interface ConnectedMCPTool extends MCPTool {
     serverName: string;
@@ -47,6 +48,7 @@ export declare function callQualifiedMCPTool(qualifiedName: string, args: Record
     success: boolean;
     result: string;
     serverName: string;
+    images?: ImageAttachment[];
 }>;
 /**
  * Get all available MCP tools across all connected servers.

@@ -47,6 +47,19 @@ export const TOOL_DEFINITIONS: OpenAIToolDefinition[] = [
   {
     type: "function",
     function: {
+      name: "cmux_browser",
+      description: "Inspect and control a specific cmux browser surface. For workspace_ref/workspace_id/surface_ref/surface_id prompts, use this instead of memory search. Begin with identify then snapshot; prefer supplied UUIDs. Use observed DOM selectors or @eN for snapshot [ref=eN]. Read page text with action text, URL with url; let pages load before judging results. Requires installed cmux and its local control socket. External Chrome/Safari/native apps: discover connected computer tools via tool_search list_apps get_app_state.",
+      parameters: { type: "object", properties: {
+        action: { type: "string", enum: ["status", "workspaces", "panes", "surfaces", "identify", "snapshot", "url", "text", "navigate", "click", "fill", "press", "scroll", "back", "forward", "reload"] },
+        workspace: { type: "string", description: "Observed workspace UUID or workspace:N" },
+        surface: { type: "string", description: "Explicit browser surface UUID or surface:N; never guess" },
+        pane: { type: "string" }, url: { type: "string" }, selector: { type: "string" }, text: { type: "string" }, key: { type: "string" }, dy: { type: "integer", minimum: -5000, maximum: 5000 },
+      }, required: ["action"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "tool_search",
       description: "Find connected MCP tools by name or task. Use this when the needed native tool is not offered. Matching tools and their full schemas become available on the next turn. Search with specific service/action terms; never invent tool names or account IDs.",
       parameters: { type: "object", properties: { query: { type: "string", minLength: 1, maxLength: 500 } }, required: ["query"], additionalProperties: false },

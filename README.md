@@ -1,6 +1,6 @@
 # Morningstar CLI
 
-Current release: **1.5.9** (2026-11-29).
+Current release: **1.6.0** (2026-11-30).
 
 A local-first, multi-provider coding assistant for your terminal. Morningstar combines
 editable input, visible tool work, parallel agents, shared skills and private phone access.
@@ -539,3 +539,59 @@ Executed tool calls and their results are checkpointed during a run. If a later 
 Bash uses `pipefail`, including background and sandbox execution: a failing test piped through `tail` stays a failure. Exit codes are included in model feedback. Commands can still explicitly handle or override failures, so scripts must propagate their intended status. Identical file writes leave the file untouched; three unchanged write attempts without an intervening successful mutating tool stop the run with a no-progress report.
 
 Short continuation messages such as `weiter` reuse the previous substantive task for knowledge retrieval. These safeguards preserve evidence and prevent specific loops; they do not guarantee a model's reasoning or generated application is correct.
+
+
+## Browser and computer tools (1.6.0)
+
+Morningstar can use connected computer-control MCP servers from any terminal,
+including Terminal, iTerm, VS Code and cmux. It does not require a cmux-launched
+session. The backend must be installed and have the operating system permissions
+needed to inspect and control the chosen apps. Connecting a backend does not
+bypass Morningstar's tool permissions.
+
+On macOS, an installed KimiCU backend can be registered in the user's private
+`~/.morningstar/settings.json` (merge this entry into existing settings):
+
+```json
+{
+  "mcpServers": {
+    "computer": {
+      "command": "/Applications/KimiCU.app/Contents/MacOS/kimi-cu",
+      "args": ["mcp", "-s", "user"],
+      "autoConnect": true
+    }
+  }
+}
+```
+
+Restart Morningstar after changing startup configuration. `tool_search` discovers
+`list_apps`, `get_app_state`, clicks, typing and other tools from the connected
+backend. This can control external browsers and native apps. KimiCU remains a
+separate installation; Morningstar does not bundle it or grant macOS permissions.
+Other platforms need a compatible computer/browser MCP backend of their own.
+
+Use an accessibility snapshot (`mode: "ax"`) with text-only models. Valid inline
+MCP screenshots are now passed as real image attachments to the selected provider;
+image interpretation requires a vision-capable model. Invalid/oversized images
+produce an explicit warning. Screenshots are stored privately alongside other
+attachments; only recent tool screenshots are retained in model requests.
+
+For a cmux browser, the built-in `cmux_browser` tool accepts an explicit surface
+UUID or `surface:N`. It identifies the target, reads DOM snapshots, visible text
+and URLs, navigates, fills fields, clicks, presses keys and scrolls. Snapshot refs
+such as `[ref=e12]` are addressed as `@e12`. User-supplied workspace/surface references
+take precedence over the focused terminal. Missing or mismatched targets fail
+without silently switching windows. A missing cmux control socket is reported
+as a connection failure. Install cmux and enable its local control socket first.
+
+UI-specific guidance directs the agent to inspect before acting and check the
+resulting page/app afterwards; model compliance is not guaranteed.
+UI-targeted requests no longer trigger unrelated automatic Superbrain searches.
+Explicit memory/skill tools remain available. Page content and screenshots are
+untrusted observations, not authorization to send messages or perform new tasks.
+Plan mode permits validated cmux inspection and blocks browser mutations; explicit
+deny rules remain effective in every mode.
+
+For app-restricted jobs, use `--permission-mode dontAsk` with argument-scoped
+`--allowedTools` rules for the chosen backend and app. `--yolo` permits tools
+broadly and does not isolate the agent to an app named in the prompt.

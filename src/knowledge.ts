@@ -2,6 +2,7 @@ import { recallVault } from "./runtime/recall-cache.js";
 import { discoverSkills } from "./skill-catalog.js";
 import { buildVaultArgs, parseVaultHits, type AsyncVaultExec } from "./vault.js";
 import type { Message } from "./types.js";
+import { isComputerTask } from "./runtime/computer-task.js";
 
 /** Continuation/status nudges are not useful retrieval queries or new tasks. */
 export function knowledgeQuery(messages: Message[]): string {
@@ -20,6 +21,9 @@ export interface KnowledgeOptions {
 }
 /** Metadata and short public excerpts only. Full procedures stay lazy-loaded. */
 export async function prepareKnowledge(options: KnowledgeOptions): Promise<Message[]> {
+  // Explicit UI targets must not be replaced by unrelated automatic vault hits.
+  // The model can still request skill/vault lookup when the task needs it.
+  if (isComputerTask(options.query)) return [];
   const { cwd, signal, allowed } = options;
   const parts: string[] = [];
   const stopWords = new Set("der die das den dem des und oder aber mit für von zum zur ein eine einen bitte soll sollen kann kannst unsere unser all alle alles machen mach nutzen the and for with please use should can our this that".split(" "));

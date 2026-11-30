@@ -1,12 +1,14 @@
 import type { OpenAIToolDefinition } from "../tool-definitions.js";
 import type { Message } from "../types.js";
+import { isComputerTask } from "./computer-task.js";
 
 const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 2);
 const stop = new Set(["the", "and", "for", "with", "this", "that", "die", "der", "das", "den", "dem", "und", "mir", "gib", "bitte", "von", "mit", "telegram"]);
 
 /** Retrieval ranks discovery only. Execution always keeps the normal tool policy. */
 export function rankTools<T extends { name: string; description: string }>(tools: T[], query: string): T[] {
-  const queryWords = [...new Set(words(query).filter(word => !stop.has(word)))];
+  const expanded = isComputerTask(query) ? `${query} list_apps get_app_state browser snapshot` : query;
+  const queryWords = [...new Set(words(expanded).filter(word => !stop.has(word)))];
   return tools.map((tool, order) => {
     const names = new Set(words(tool.name)), description = tool.description.toLowerCase();
     const score = queryWords.reduce((n, word) => n + (names.has(word) ? 8 : description.includes(word) ? 1 : 0), 0)

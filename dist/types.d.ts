@@ -25,6 +25,8 @@ export interface Message {
     isError?: boolean;
 }
 export interface ToolResult {
+    /** Validated local snapshots returned by an authorized tool. */
+    images?: ImageAttachment[];
     tool: string;
     result: string;
     success: boolean;

@@ -5,6 +5,7 @@ import { classifyCommand } from "./safety.js";
 import { homedir } from "node:os";
 import { resolve, relative, isAbsolute } from "node:path";
 import { realpathSync } from "node:fs";
+import { CMUX_READ_ACTIONS, cmuxArguments } from "./runtime/cmux-browser.js";
 const READ_TOOLS = new Set([
     "tool_search",
     "read",
@@ -144,6 +145,16 @@ function classifyGitAction(target) {
     return { kind: "shell", risk: "medium", reason: "mutating git operation", requiresApproval: true };
 }
 function classifyAction(tool, target) {
+    if (tool === "cmux_browser") {
+        try {
+            const args = JSON.parse(target);
+            cmuxArguments(args);
+            if (CMUX_READ_ACTIONS.has(args.action))
+                return { kind: "read", risk: "low", reason: "inspect explicit cmux browser target", requiresApproval: false };
+        }
+        catch { /* Unknown or malformed actions stay permissioned and fail validation. */ }
+        return { kind: "network", risk: "high", reason: "browser interaction can modify external state", requiresApproval: true };
+    }
     if (tool === "swarm") {
         return { kind: "orchestrate", risk: "low", reason: "local orchestration; each child tool inherits and enforces parent permissions", requiresApproval: false };
     }

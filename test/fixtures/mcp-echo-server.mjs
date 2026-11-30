@@ -132,7 +132,7 @@ process.stdin.on("data", (chunk) => {
       if (message.params?.name === "Rich-Tool") {
         reply(message.id, {
           content: [
-            { type: "image", data: "aW1hZ2UtYnl0ZXM=", mimeType: "image/png" },
+            { type: "image", data: process.env.MCP_IMAGE_DATA || "aW1hZ2UtYnl0ZXM=", mimeType: "image/png" },
             {
               type: "resource",
               resource: {

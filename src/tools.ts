@@ -18,6 +18,7 @@ import { runSkillCommand } from "./skills-runtime.js";
 import { runVaultCommandAsync } from "./vault.js";
 import { callQualifiedMCPTool, isMCPToolName, getConnectedMCPTools } from "./mcp.js";
 import { rankTools } from "./runtime/tool-discovery.js";
+import { cmuxBrowser } from "./runtime/cmux-browser.js";
 import { guardRead, guardWrite, resolvePatternWithinWorkspace, resolveWithinWorkspace } from "./file-guards.js";
 import { sandboxCommand } from "./sandbox.js";
 import type { ToolResult } from "./types.js";
@@ -1141,6 +1142,7 @@ export function parseToolCalls(response: string): ParsedToolCallBatch {
         break;
       case "swarm":
       case "tool_search":
+      case "cmux_browser":
       case "notebook_edit": {
         try {
           const parsed = JSON.parse(value);
@@ -1288,6 +1290,8 @@ export async function executeToolCall(
     switch (tool) {
       case "tool_search":
         return searchTools(args.query);
+      case "cmux_browser":
+        return cmuxBrowser(args, signal);
       case "read":
         return readFile(args.filePath as string, cwd, args.offset as number | undefined, args.limit as number | undefined);
       case "write":
@@ -1363,7 +1367,7 @@ export async function executeToolCall(
         if (isTelegramTool(tool)) return executeTelegramTool(tool, args, cwd);
         if (isMCPToolName(tool)) {
           const result = await callQualifiedMCPTool(tool, args, signal);
-          return { tool, result: result.result, success: result.success };
+          return { tool, result: result.result, success: result.success, ...(result.images ? { images: result.images } : {}) };
         }
         return {
           tool,
@@ -1405,6 +1409,8 @@ export function executeNativeToolCall(
   }
   countTool(name);
   switch (name) {
+    case "cmux_browser":
+      return cmuxBrowser(args, signal);
     case "tool_search":
       return searchTools(args.query);
     case "read":
@@ -1473,7 +1479,7 @@ export function executeNativeToolCall(
       if (isTelegramTool(name)) return executeTelegramTool(name, args, cwd);
       if (isMCPToolName(name)) {
         return callQualifiedMCPTool(name, args, signal)
-          .then((result) => ({ tool: name, result: result.result, success: result.success }));
+          .then((result) => ({ tool: name, result: result.result, success: result.success, ...(result.images ? { images: result.images } : {}) }));
       }
       return { tool: name, result: unknownToolMessage(name), success: false };
   }

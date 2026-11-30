@@ -12,6 +12,8 @@ import {
   type MCPToolCallResult,
 } from "./mcp-client.js";
 import type { MorningstarSettings } from "./settings.js";
+import type { ImageAttachment } from "./types.js";
+import { attachMCPImages } from "./runtime/mcp-images.js";
 
 const CONFIG_DIR = join(homedir(), ".morningstar");
 const SETTINGS_FILE = join(CONFIG_DIR, "settings.json");
@@ -486,9 +488,7 @@ function formatMediaContent(
     ? content.mimeType
     : `application/octet-stream`;
   const data = typeof content.data === "string" ? content.data : "";
-  const preview = data.slice(0, MAX_MEDIA_PREVIEW_CHARS);
-  const suffix = data.length > preview.length ? "…" : "";
-  return `[MCP ${kind}: ${mimeType}; ${data.length} base64 chars; preview=${preview}${suffix}]`;
+  return `[MCP ${kind}: ${mimeType}; ${data.length} base64 chars; binary payload omitted from text]`;
 }
 
 function formatResourceContent(
@@ -562,7 +562,7 @@ export async function callQualifiedMCPTool(
   qualifiedName: string,
   args: Record<string, unknown>,
   signal?: AbortSignal,
-): Promise<{ success: boolean; result: string; serverName: string }> {
+): Promise<{ success: boolean; result: string; serverName: string; images?: ImageAttachment[] }> {
   const tool = getConnectedMCPTools().find((candidate) => candidate.qualifiedName === qualifiedName);
   if (!tool) {
     return {
@@ -582,9 +582,11 @@ export async function callQualifiedMCPTool(
   try {
     const response = await client.callTool(tool.name, args, signal);
     const text = serializeMCPToolResult(response);
+    const media = response.isError ? { images: [], warning: "" } : attachMCPImages(response);
     return {
       success: !response.isError,
-      result: text || "(no output)",
+      result: [text || "(no output)", media.warning].filter(Boolean).join("\n"),
+      ...(media.images.length ? { images: media.images } : {}),
       serverName: tool.serverName,
     };
   } catch (error) {
