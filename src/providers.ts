@@ -1,3 +1,5 @@
+import { CLI_PROVIDERS, cliProvider, getCliInventory } from "./cli-provider-discovery.js";
+import { vendorTextCliStream } from "./providers/vendor-text-cli.js";
 import { getOllamaBaseUrl } from "./runtime/ollama-endpoint.js";
 import { getFreeModelsApiKey, getFreeModelsBaseUrl } from "./runtime/free-models.js";
 export { getOllamaBaseUrl } from "./runtime/ollama-endpoint.js";
@@ -78,6 +80,7 @@ export const PROVIDER_NAMES = [
   "openrouter",
   "free-models",
   "opencode",
+  ...CLI_PROVIDERS.map(p => p.id),
 ] as const;
 
 const KNOWN_PROVIDER_NAMES = new Set<string>(PROVIDER_NAMES);
@@ -429,6 +432,8 @@ function isInstalledOllamaModel(model: string): boolean {
 
 export function detectProvider(model: string): string {
   const m = model.toLowerCase();
+  const cli = CLI_PROVIDERS.find(p => m === p.id || m.startsWith(`${p.id}/`));
+  if (cli) return cli.id;
   if (m.startsWith("opencode/")) return "opencode";
   if (m.startsWith("free-models/")) return "free-models";
   // Claude CLI brain (subscription OAuth) — check BEFORE "claude-" and "/" rules.
@@ -461,6 +466,7 @@ export function detectProvider(model: string): string {
 
 
 export function getProviderBaseUrl(provider: string): string {
+  if (cliProvider(provider)) return "";
   switch (provider) {
     case "deepseek": return "https://api.deepseek.com/v1";
     case "openai": return "https://api.openai.com/v1";
@@ -478,6 +484,7 @@ export function getProviderBaseUrl(provider: string): string {
 }
 
 export function getProviderApiKeyEnv(provider: string): string {
+  if (cliProvider(provider)) return "";
   switch (provider) {
     case "deepseek": return "DEEPSEEK_API_KEY";
     case "openai": return "OPENAI_API_KEY";
@@ -532,9 +539,9 @@ export function resolveModelName(model: string, provider: string): string {
   }
   // claude-cli: "claude-cli" -> "" (Claude CLI default model); "claude-cli/opus" -> "opus".
   // codex-cli behaves identically: "codex-cli/gpt-5.2" -> "gpt-5.2".
-  if (provider === "claude-cli" || provider === "codex-cli") {
-    const slash = model.indexOf("/");
-    return slash >= 0 ? model.slice(slash + 1) : "";
+  if (cliProvider(provider) && provider !== "opencode") {
+    if (model === provider) return "";
+    return model.startsWith(`${provider}/`) ? model.slice(provider.length + 1) : model;
   }
   return model;
 }
@@ -568,12 +575,13 @@ export function listProviders(): ProviderCatalogEntry[] {
   const models = (provider: string) => getDiscoveredProviderModels(provider) ?? [];
   const localOllama = isLocalOllamaHost(getProviderModelEndpoint("ollama") ?? getOllamaBaseUrl());
   return [
-    { name: "opencode", models: models("opencode"), envKey: "(OpenCode CLI · Gratis-Modelle)" },
     { name: "free-models", models: models("free-models"), envKey: "FREE_MODELS_API_KEY", modelMetadata: Object.fromEntries(models("free-models").map(model => [model, { deployment: "hosted" as const, availabilityHint: "Free_Models · externer Anbieter über lokalen Gateway; Verfügbarkeit und Kontingente variieren" }])) },
     ...["deepseek", "openai", "anthropic", "google", "nvidia", "github-models", "groq", "openrouter"].map(name => ({ name, models: models(name), envKey: name === "nvidia" ? "NVIDIA_NIM_API_KEY" : name === "github-models" ? "GITHUB_MODELS_TOKEN" : `${name.toUpperCase()}_API_KEY` })),
     { name: "ollama", models: models("ollama"), envKey: "(laufender Ollama-Server)", modelMetadata: Object.fromEntries(models("ollama").map(model => [model, { deployment: localOllama ? "local" as const : "hosted" as const, availabilityHint: localOllama ? "Vom lokalen Server gemeldet" : "Vom konfigurierten Ollama-Server gemeldet" }])) },
-    { name: "claude-cli", models: [...CLAUDE_CLI_ALIASES], envKey: "(Claude-Abo/OAuth)" },
-    { name: "codex-cli", models: buildCodexCliModels(listCodexModels()), envKey: "(ChatGPT-Abo/OAuth)" },
+    ...getCliInventory().map(p => {
+      const inventory = p.id === "opencode" ? models("opencode") : p.models;
+      return { name: p.id, models: inventory, envKey: "(Anmeldung in der Anbieter-CLI)", modelMetadata: Object.fromEntries(inventory.map(m => [m, { availabilityHint: p.detail }])) };
+    }),
   ];
 }
 
@@ -1205,6 +1213,12 @@ function createOpenAICompatible(name: string, defaultBaseUrl: string): LLMProvid
 }
 
 const PROVIDERS: Record<string, LLMProvider> = {
+  ...Object.fromEntries(CLI_PROVIDERS.filter(p => p.bridge === "text").map(p => [p.id, {
+    name: p.id, supportsTools: false,
+    async *streamChat(messages: Message[], config: CLIConfig, signal?: AbortSignal) {
+      yield* vendorTextCliStream(p.id, resolveModelName(config.model, p.id), messages, signal);
+    },
+  }])),
   opencode: { name: "opencode", supportsTools: false, async *streamChat(messages, config, signal) { yield* openCodeCliStream(config.model, messages, signal); } },
   deepseek: createOpenAICompatible("deepseek", "https://api.deepseek.com/v1"),
   openai: createOpenAICompatible("openai", "https://api.openai.com/v1"),

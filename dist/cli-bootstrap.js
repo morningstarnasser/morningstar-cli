@@ -1,3 +1,4 @@
+import { CLI_PROVIDERS } from "./cli-provider-discovery.js";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,6 +19,7 @@ export const KEYLESS_PROVIDERS = new Set([
     "claude-cli",
     "codex-cli",
     "opencode",
+    ...CLI_PROVIDERS.map(p => p.id),
 ]);
 const DEFAULT_CONFIG = {
     apiKey: "",

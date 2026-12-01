@@ -1,4 +1,5 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { cliProvider, cliStatus, getCliInventory } from "../cli-provider-discovery.js";
 import { terminalReport } from "../runtime/composer-layout.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
@@ -13,7 +14,7 @@ function modelLocation(provider, deployment) {
     if (deployment === "local" || provider === "ollama" || provider === "hydra-local") {
         return "local";
     }
-    if (provider === "claude-cli" || provider === "codex-cli")
+    if (cliProvider(provider))
         return "subscription";
     return "hosted";
 }
@@ -77,7 +78,7 @@ const PROVIDER_LABELS = {
     openrouter: "OpenRouter",
 };
 const providerLabel = (provider) => provider === "ollama" && !isLocalOllamaHost(getProviderModelEndpoint("ollama"))
-    ? "Ollama · Server" : PROVIDER_LABELS[provider] ?? provider;
+    ? "Ollama · Server" : cliProvider(provider)?.label ?? PROVIDER_LABELS[provider] ?? provider;
 export function groupModelChoices(choices) {
     const groups = [];
     for (const choice of choices) {
@@ -136,6 +137,11 @@ export function modelEmptyState(provider, query, status, refreshing = false) {
         return "Lokalen Our Free Model Gateway starten. Morningstar liest dessen Schlüssel automatisch; Ctrl+R aktualisiert.";
     if (status === "failed")
         return provider === "ollama" ? "Ollama nicht erreichbar. Server starten oder Verbindung prüfen; Ctrl+R wiederholt den Abruf." : "Katalogabruf fehlgeschlagen. Verbindung und API-Key prüfen; Ctrl+R erneut.";
+    const cli = getCliInventory().find(p => p.id === provider);
+    if (cli && !cli.models.length && provider !== "opencode")
+        return cli.detail;
+    if (cliProvider(provider) && !cli)
+        return "CLI nicht mehr installiert. Zurück zur Provider-Auswahl.";
     if (query)
         return `Keine Modelle für „${query}“.`;
     if (provider === "ollama" && (status === "updated" || status === "cached"))
@@ -295,7 +301,7 @@ export function ModelPicker({ currentModel, currentProvider, hasCredential, onSe
                         const location = group.choices[0]?.location ?? modelLocation(group.provider);
                         const needsCredential = location === "hosted" && !hasCredential(group.provider);
                         const refreshStatus = getProviderModelRefreshStatus(group.provider);
-                        const state = location === "subscription"
+                        const state = cliStatus(group.provider) ?? (location === "subscription"
                             ? "Abo"
                             : needsCredential
                                 ? "Key fehlt"
@@ -303,7 +309,7 @@ export function ModelPicker({ currentModel, currentProvider, hasCredential, onSe
                                     ? "Abruf fehlgeschlagen"
                                     : refreshStatus === "updated" || refreshStatus === "cached"
                                         ? group.choices.length ? "live" : "leer"
-                                        : "bereit";
+                                        : "bereit");
                         const modelNoun = group.choices.length === 1 ? "Modell" : "Modelle";
                         const suffix = `${group.choices.length} ${modelNoun} · ${state}${isCurrent ? " · aktiv" : ""}  ›`;
                         const labelWidth = Math.max(10, rowWidth - suffix.length - 3);

@@ -1,3 +1,4 @@
+import { refreshCliProviders } from "./cli-provider-discovery.js";
 import { prepareInkSessionReset } from "./runtime/ink-session-reset.js";
 import { DeleteSessionDialog, type DeleteTarget } from "./components/DeleteSessionDialog.js";
 import { eraseSession, planSessionErasure, isSessionForgotten, validSessionId, waitForSessionIdle } from "./runtime/session-erasure.js";
@@ -3568,10 +3569,10 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
         {showModelPicker ? (
           <ModelPicker
             onRefresh={async () => {
-              await refreshProviderModelCatalogs(getStoredApiKey, {
+              await Promise.all([refreshCliProviders(), refreshProviderModelCatalogs(getStoredApiKey, {
                 force: true,
                 ...(config.provider === "ollama" ? { ollamaBaseUrl: config.baseUrl } : {}),
-              });
+              })]);
               setSlashCommands(buildSlashCommands(customCommands));
             }}
             currentModel={config.model}

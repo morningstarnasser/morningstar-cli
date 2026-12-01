@@ -1,16 +1,11 @@
+import { cliInvocation } from "../runtime/cli-executable.js";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 const exec = promisify(execFile);
 const DENY = [{ action: "*", resource: "*", effect: "deny" }];
-function executable() {
-    if (process.env.OPENCODE_BIN)
-        return process.env.OPENCODE_BIN;
-    const local = join(homedir(), ".local", "bin", process.platform === "win32" ? "opencode.exe" : "opencode");
-    return existsSync(local) ? local : "opencode";
-}
 /** OpenCode's official CLI owns access to its free tier. No client impersonation. */
 export function isOpenCodeFreeModel(id) {
     return /^opencode\/[a-z0-9][a-z0-9._-]*(?:-free)$/.test(id) || id === "opencode/big-pickle";
@@ -41,7 +36,8 @@ function isolatedRuntime(system) {
 export async function discoverOpenCodeModels() {
     const runtime = isolatedRuntime("Return text only. Tools are managed by Morningstar.");
     try {
-        const { stdout } = await exec(executable(), ["models", "--standalone"], {
+        const command = cliInvocation("opencode", ["models", "--standalone"]);
+        const { stdout } = await exec(command.file, command.args, {
             cwd: runtime.root, env: runtime.env, timeout: 15_000, maxBuffer: 2 * 1024 * 1024, windowsHide: true,
         });
         return [...new Set(stdout.split(/\r?\n/).map(line => line.trim()).filter(isOpenCodeFreeModel))];
@@ -81,7 +77,8 @@ export async function* openCodeCliStream(model, messages, signal) {
         + "\nUse Morningstar's textual tool protocol when needed. Do not use OpenCode's internal tools.";
     const runtime = isolatedRuntime(system);
     const prompt = messages.filter(m => m.role !== "system").map(m => `${m.role}: ${m.content}`).join("\n\n");
-    const child = spawn(executable(), ["run", "--standalone", "--format", "json", "--agent", "morningstar", "--model", model], {
+    const command = cliInvocation("opencode", ["run", "--standalone", "--format", "json", "--agent", "morningstar", "--model", model]);
+    const child = spawn(command.file, command.args, {
         cwd: runtime.root, env: runtime.env, stdio: ["pipe", "pipe", "pipe"], signal, windowsHide: true,
     });
     let stderr = "", buffer = "", emitted = false;

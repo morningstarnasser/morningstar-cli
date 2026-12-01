@@ -1,4 +1,4 @@
-import { vendorCommand } from "../runtime/platform-process.js";
+import { cliInvocation } from "../runtime/cli-executable.js";
 // ─── Claude CLI Provider ─────────────────────────────────────────────────────
 // Use the locally-installed `claude` CLI (Claude Code, subscription OAuth — no
 // API key, no per-token cost) as Carry's model backend. We run it in print mode
@@ -49,7 +49,7 @@ export function buildClaudeArgs(modelAlias: string | undefined, system: string, 
 export type ClaudeRunner = (args: string[], prompt: string, signal?: AbortSignal) => AsyncIterable<string>;
 
 const defaultRunner: ClaudeRunner = async function* (args, prompt, signal) {
-  const executable = vendorCommand("claude", args);
+  const executable = cliInvocation("claude", args);
   const child = spawn(executable.file, executable.args, { stdio: ["pipe", "pipe", "pipe"], signal });
   let stderr = "";
   child.stderr?.on("data", (d: Buffer) => {

@@ -1,3 +1,4 @@
+import { cliProvider, cliStatus, getCliInventory } from "../cli-provider-discovery.js";
 import { terminalReport } from "../runtime/composer-layout.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useInput } from "ink";
@@ -40,7 +41,7 @@ function modelLocation(
   if (deployment === "local" || provider === "ollama" || provider === "hydra-local") {
     return "local";
   }
-  if (provider === "claude-cli" || provider === "codex-cli") return "subscription";
+  if (cliProvider(provider)) return "subscription";
   return "hosted";
 }
 
@@ -114,7 +115,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   openrouter: "OpenRouter",
 };
 const providerLabel = (provider: string): string => provider === "ollama" && !isLocalOllamaHost(getProviderModelEndpoint("ollama"))
-  ? "Ollama · Server" : PROVIDER_LABELS[provider] ?? provider;
+  ? "Ollama · Server" : cliProvider(provider)?.label ?? PROVIDER_LABELS[provider] ?? provider;
 
 export function groupModelChoices(
   choices: readonly ModelChoice[],
@@ -188,6 +189,9 @@ export function modelEmptyState(provider: string, query: string, status: string 
   if (provider === "opencode" && (status === "failed" || status === "skipped")) return "OpenCode CLI 2 installieren oder Verbindung prüfen; Ctrl+R aktualisiert die Gratis-Modelle.";
   if (provider === "free-models" && status === "skipped") return "Lokalen Our Free Model Gateway starten. Morningstar liest dessen Schlüssel automatisch; Ctrl+R aktualisiert.";
   if (status === "failed") return provider === "ollama" ? "Ollama nicht erreichbar. Server starten oder Verbindung prüfen; Ctrl+R wiederholt den Abruf." : "Katalogabruf fehlgeschlagen. Verbindung und API-Key prüfen; Ctrl+R erneut.";
+  const cli = getCliInventory().find(p => p.id === provider);
+  if (cli && !cli.models.length && provider !== "opencode") return cli.detail;
+  if (cliProvider(provider) && !cli) return "CLI nicht mehr installiert. Zurück zur Provider-Auswahl.";
   if (query) return `Keine Modelle für „${query}“.`;
   if (provider === "ollama" && (status === "updated" || status === "cached")) return "Ollama erreichbar · keine Modelle installiert. Neu installierte Modelle erscheinen automatisch.";
   if (status === "skipped") return "Kein API-Key für diesen Provider eingerichtet.";
@@ -376,7 +380,7 @@ export function ModelPicker({
           const location = group.choices[0]?.location ?? modelLocation(group.provider);
           const needsCredential = location === "hosted" && !hasCredential(group.provider);
           const refreshStatus = getProviderModelRefreshStatus(group.provider);
-          const state = location === "subscription"
+          const state = cliStatus(group.provider) ?? (location === "subscription"
               ? "Abo"
               : needsCredential
                 ? "Key fehlt"
@@ -384,7 +388,7 @@ export function ModelPicker({
                   ? "Abruf fehlgeschlagen"
                   : refreshStatus === "updated" || refreshStatus === "cached"
                     ? group.choices.length ? "live" : "leer"
-                    : "bereit";
+                    : "bereit");
           const modelNoun = group.choices.length === 1 ? "Modell" : "Modelle";
           const suffix = `${group.choices.length} ${modelNoun} · ${state}${isCurrent ? " · aktiv" : ""}  ›`;
           const labelWidth = Math.max(10, rowWidth - suffix.length - 3);

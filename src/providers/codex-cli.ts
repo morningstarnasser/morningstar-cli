@@ -1,4 +1,4 @@
-import { vendorCommand } from "../runtime/platform-process.js";
+import { cliInvocation } from "../runtime/cli-executable.js";
 import { conversationImages } from "../runtime/images.js";
 // ─── Codex CLI Provider ──────────────────────────────────────────────────────
 // Use the locally-installed `codex` CLI (OpenAI Codex, ChatGPT subscription
@@ -162,7 +162,7 @@ export type CodexRunner = (
 ) => AsyncIterable<string>;
 
 const defaultRunner: CodexRunner = async function* (args, prompt, signal) {
-  const executable = vendorCommand("codex", args);
+  const executable = cliInvocation("codex", args);
   const child = spawn(executable.file, executable.args, { stdio: ["pipe", "pipe", "pipe"], signal });
   let stderr = "";
   child.stderr?.on("data", (chunk: Buffer) => {

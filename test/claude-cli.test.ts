@@ -1,3 +1,4 @@
+import { refreshCliProviders, clearCliInventory } from "../src/cli-provider-discovery.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Message } from "../src/types.js";
@@ -124,8 +125,10 @@ test("subscription models are routed and labelled through the hosted catalog", (
   assert.ok(!label.startsWith("claude-cli/"), "not the raw id");
 });
 
-test("the subscription catalog offers vendor aliases without guessed model IDs", () => {
+test("the subscription catalog offers vendor aliases without guessed model IDs", async () => {
+  await refreshCliProviders({ find: bin => bin === "claude" ? { file: "/test/claude", args: [] } : undefined, probe: async () => ({ stdout: '{"loggedIn":true}', stderr: "" }) });
   const entry = listProviders().find((provider) => provider.name === "claude-cli");
   assert.ok(entry);
   assert.deepEqual(entry.models, ["claude-cli", "claude-cli/opus", "claude-cli/sonnet", "claude-cli/haiku"]);
+  clearCliInventory();
 });

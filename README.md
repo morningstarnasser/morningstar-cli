@@ -1,6 +1,6 @@
 # Morningstar CLI
 
-Current release: **1.8.0** (2026-12-01).
+Current release: **1.9.0** (2026-12-01).
 
 A local-first, multi-provider coding assistant for your terminal. Morningstar combines
 editable input, visible tool work, parallel agents, shared skills and private phone access.
@@ -410,9 +410,9 @@ the active model. If the active model disappears, choose another model explicitl
 Hosted API inventories require their own credentials where applicable. Account
 and endpoint changes invalidate cached entries; late responses cannot overwrite
 a newer inventory. Invalid or explicitly incomplete inventories are rejected.
-Claude CLI aliases and the installed Codex CLI catalog retain their existing
-local discovery. This refresh applies to the terminal picker; the standalone
-Telegram gateway has a separate menu.
+CLI providers are detected from installed executables and refreshed along with
+the model catalogs (see below). This refresh applies to the terminal picker;
+the standalone Telegram gateway has a separate menu.
 
 ## Fast configured status reads (1.5.4)
 
@@ -677,3 +677,46 @@ This is local deletion, not secure disk erasure or a request to remove backups,
 exports, clipboard content, provider-side logs or Telegram chat messages. Partial
 filesystem failures remain visible and can be retried; they are never reported as
 successful deletion.
+
+
+## Automatic CLI provider discovery (1.9.0)
+
+`/model` detects installed AI CLIs on macOS, Windows and Linux when opened,
+every 30 seconds while open, and on **Ctrl+R**. Newly installed supported CLIs
+appear; uninstalled CLIs disappear. The active model is never changed by refresh.
+The resolver checks PATH and common user installation directories. Windows npm
+entry points run through Node directly, without interpolating a shell command.
+
+| CLI | Morningstar integration | Model source |
+| --- | --- | --- |
+| Claude Code | `claude-cli` | Vendor aliases; login checked through `claude auth status` |
+| Codex | `codex-cli` | CLI default plus Codex's own local model cache; login checked |
+| OpenCode | `opencode` | Official CLI's free model catalog |
+| AGY / Antigravity | `agy-cli` | Fresh `agy models` output for the signed-in account |
+| Kimi Code | `kimi-cli` | CLI default and configured model aliases |
+| Qwen Code | `qwen-cli` | CLI default and configured models for the active auth family |
+| Gemini CLI | `gemini-cli` | CLI default; requires an account still supported by Gemini CLI |
+
+For example, `morningstar --model agy-cli/<model-from-picker>` uses AGY's
+existing login. Morningstar does not migrate OAuth tokens or log into accounts.
+A detected executable is labelled separately from a verified login. A model
+catalog does not prove that its quota permits an inference request.
+
+Droid, Cline, Amp, Hermes, Aider, Goose, Copilot, OpenHands, Continue, Blackbox,
+Cursor Agent, Auggie, Crush, Vibe and Cody are also
+recognized when their known executable is installed. They show **Adapter fehlt**
+until a reviewed model bridge is available; they are not offered as working
+models. Arbitrary executables cannot be adapted safely from their filename alone.
+
+AGY runs with strict native-tool permissions; Kimi uses an agent with no native
+tools; Qwen uses safe mode with a zero native-tool-call budget; Gemini uses a deny
+policy. Morningstar retains its own tool approval and execution loop. These new
+bridges accept text only. CLI login, selected backend, quotas and billing remain
+those of the vendor CLI. Vendor configuration/hooks and vendor-side session
+storage remain subject to that CLI's own settings. Refresh does not upgrade CLI
+software, download models, change credentials or switch to a paid fallback.
+
+The AGY bridge was verified with an actual Morningstar file-read round trip and
+an attempted native write that the vendor denied. Other installed CLI versions,
+account types and operating systems may differ; installation alone is not an
+end-to-end test. See [release notes](docs/release-1.9.0-2026-12-01.md).

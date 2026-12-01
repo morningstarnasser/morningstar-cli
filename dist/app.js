@@ -1,4 +1,5 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+import { refreshCliProviders } from "./cli-provider-discovery.js";
 import { prepareInkSessionReset } from "./runtime/ink-session-reset.js";
 import { DeleteSessionDialog } from "./components/DeleteSessionDialog.js";
 import { eraseSession, planSessionErasure, isSessionForgotten, validSessionId, waitForSessionIdle } from "./runtime/session-erasure.js";
@@ -3537,10 +3538,10 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
     }
     // ── Render ──
     return (_jsxs(_Fragment, { children: [_jsx(Static, { items: output, children: (item) => renderOutputItem(item) }, sessionEpoch), _jsxs(TerminalDock, { children: [_jsxs(Box, { flexDirection: "column", flexShrink: 1, overflowY: "hidden", children: [showIntro ? _jsx(StartupBanner, { config: config, ctx: ctx, skipPermissions: skipPermissions, onDone: finishIntro }) : null, !inspectedAgent && isStreaming && !streamText && !streamReasoning && (_jsx(MorningstarSpinner, { startTime: streamStart, streamedChars: streamedChars, thinkingTime: thinkingStartTime > 0 ? thinkingStartTime : undefined })), !inspectedAgent && (streamText || streamReasoning) && (_jsx(StreamingOutput, { text: streamText, reasoning: streamReasoning, isStreaming: isStreaming, startTime: streamStart })), !inspectedAgent ? _jsx(ActivityFeed, { entries: activity, active: isProcessing, label: liveTree ? undefined : taskLabel, turn: liveTree ? 0 : taskTurn, maxTurns: taskMaxTurns }) : null, pendingApproval ? (_jsx(ApprovalPrompt, { tool: pendingApproval.tool, target: pendingApproval.target, reason: pendingApproval.reason, risk: pendingApproval.risk, onDecision: resolveApproval })) : null, showModelPicker ? (_jsx(ModelPicker, { onRefresh: async () => {
-                                    await refreshProviderModelCatalogs(getStoredApiKey, {
-                                        force: true,
-                                        ...(config.provider === "ollama" ? { ollamaBaseUrl: config.baseUrl } : {}),
-                                    });
+                                    await Promise.all([refreshCliProviders(), refreshProviderModelCatalogs(getStoredApiKey, {
+                                            force: true,
+                                            ...(config.provider === "ollama" ? { ollamaBaseUrl: config.baseUrl } : {}),
+                                        })]);
                                     setSlashCommands(buildSlashCommands(customCommands));
                                 }, currentModel: config.model, currentProvider: config.provider || detectProvider(config.model), hasCredential: (provider) => KEYLESS_PROVIDERS.has(provider)
                                     || Boolean(getStoredApiKey(provider)), onSelect: (model, provider) => {
