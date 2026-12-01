@@ -1,3 +1,4 @@
+import { isSessionForgotten } from "./runtime/session-erasure.js";
 import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, readdirSync, unlinkSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -28,6 +29,7 @@ type Domain = typeof VALID_DOMAINS[number];
 // ---------------------------------------------------------------------------
 
 export interface Observation {
+  sourceSessionId?: string;
   timestamp: string;
   event: string;
   tool?: string;
@@ -39,6 +41,7 @@ export interface Observation {
 }
 
 export interface Instinct {
+  sourceSessionId?: string;
   disabled?: boolean;
   source?: "user-correction" | "verified-check" | "imported";
   id: string;
@@ -303,9 +306,11 @@ export function detectProjectId(cwd: string): string {
  */
 export function recordObservation(obs: Observation): void {
   try {
+    if (isSessionForgotten(obs.sourceSessionId)) return;
     ensureLearningDirs();
 
     const sanitized: Observation = {
+      sourceSessionId: obs.sourceSessionId,
       timestamp: obs.timestamp || new Date().toISOString(),
       event: (obs.event || "unknown").slice(0, 200),
       tool: obs.tool ? obs.tool.slice(0, 100) : undefined,
@@ -394,6 +399,7 @@ export function saveInstinct(instinct: Instinct): void {
   ensureLearningDirs();
 
   const validated: Instinct = {
+    sourceSessionId: instinct.sourceSessionId,
     disabled: instinct.disabled,
     source: instinct.source,
     id: instinct.id || generateInstinctId(),

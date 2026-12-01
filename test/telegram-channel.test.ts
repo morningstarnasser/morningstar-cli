@@ -238,3 +238,15 @@ test("isolated polling disconnects recover without repeated transcript warnings"
   assert.match(persisted.lastError, /ECONNRESET/); assert.doesNotMatch(JSON.stringify(persisted), /private-url/);
   f.channel.stop();
 });
+
+test("session deletion drops its active delivery and queued messages while the next session can receive new work", async t => {
+  const f = fixture(t); await f.channel.start(false);
+  await f.channel.handle(f.update(1, "old task")); await new Promise(r => setTimeout(r, 0));
+  await f.channel.handle(f.update(2, "queued old task"));
+  f.channel.discardSession("session-a"); f.state.id = "session-b";
+  await f.finish({ role: "assistant", content: "must not deliver forgotten result" });
+  assert.equal(f.prompts.length, 1); assert.equal(f.sent.some(s => s.text.includes("must not deliver forgotten result")), false);
+  await f.channel.handle(f.update(3, "fresh task")); await new Promise(r => setTimeout(r, 0));
+  assert.equal(f.prompts.length, 2); await f.finish({ role: "assistant", content: "fresh result" });
+  assert.ok(f.sent.some(s => s.text.includes("fresh result")));
+});

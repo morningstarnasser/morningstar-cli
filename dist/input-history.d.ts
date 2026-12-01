@@ -7,7 +7,7 @@ export declare function isSensitiveInput(input: string): boolean;
 /**
  * Add an input to the persistent history.
  */
-export declare function addToInputHistory(input: string): void;
+export declare function addToInputHistory(input: string, sourceSessionId?: string): void;
 /**
  * Search input history by query.
  */

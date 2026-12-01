@@ -23,6 +23,20 @@ export class TelegramChannel {
     sentMessages = new Map();
     timer;
     queue = [];
+    /** Drop owned in-memory jobs when a terminal session is explicitly erased. */
+    discardSession(id) {
+        this.queue = this.queue.filter(job => job.session !== id);
+        if (this.active?.session === id) {
+            this.active.cancelled = true;
+            this.active = undefined;
+        }
+        if (this.linked?.session === id)
+            this.linked = undefined;
+        for (const [key, value] of this.callbacks)
+            if (value.session === id)
+                this.callbacks.delete(key);
+        this.approvalSent = "";
+    }
     active;
     callbacks = new Map();
     approvalSent = "";

@@ -28,6 +28,8 @@ export declare class TelegramChannel {
     private sentMessages;
     private timer?;
     private queue;
+    /** Drop owned in-memory jobs when a terminal session is explicitly erased. */
+    discardSession(id: string): void;
     private active?;
     private callbacks;
     private approvalSent;

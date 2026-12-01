@@ -4,6 +4,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { isSessionForgotten } from "./runtime/session-erasure.js";
 // ─── Storage ─────────────────────────────────────────────
 const CONFIG_DIR = join(homedir(), ".morningstar");
 const BRANCHES_DIR = join(CONFIG_DIR, "branches");
@@ -26,6 +27,8 @@ function getSessionDir(sessionId) {
  * Forks from the current messages at the given index (or end).
  */
 export function createBranch(sessionId, name, messages, forkPoint, parentBranch, metadata) {
+    if (isSessionForgotten(sessionId))
+        throw new Error("Diese Sitzung wurde gelöscht.");
     ensureDir();
     const dir = getSessionDir(sessionId);
     const id = generateId();
@@ -49,6 +52,8 @@ export function createBranch(sessionId, name, messages, forkPoint, parentBranch,
  * Save/update a branch with new messages.
  */
 export function saveBranch(sessionId, branch) {
+    if (isSessionForgotten(sessionId))
+        return;
     ensureDir();
     const dir = getSessionDir(sessionId);
     branch.updatedAt = new Date().toISOString();

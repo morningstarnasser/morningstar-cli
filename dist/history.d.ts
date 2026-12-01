@@ -1,5 +1,6 @@
 import type { Message } from "./types.js";
 export interface SavedConversation {
+    sourceSessionId?: string;
     id: string;
     name: string;
     messages: Message[];
@@ -21,7 +22,7 @@ export declare function resolveConversationId(reference: string): string | null;
  * Persist a conversation. Passing `existingId` overwrites that session instead
  * of creating a copy, which is what renaming an open session must do.
  */
-export declare function saveConversation(name: string, messages: Message[], model: string, project: string, existingId?: string): SavedConversation;
+export declare function saveConversation(name: string, messages: Message[], model: string, project: string, existingId?: string, sourceSessionId?: string): SavedConversation;
 /** Load by id or by name. Returns null when nothing matches unambiguously. */
 export declare function loadConversation(reference: string): SavedConversation | null;
 export declare function listConversations(): Array<{
@@ -34,6 +35,6 @@ export declare function listConversations(): Array<{
 /** Delete by id or by name, with the same resolution rules as loading. */
 export declare function deleteConversation(reference: string): boolean;
 export declare function getLastConversation(project?: string): SavedConversation | null;
-export declare function autoSave(messages: Message[], projectName: string, model: string): void;
+export declare function autoSave(messages: Message[], projectName: string, model: string, sourceSessionId?: string): void;
 export declare function getLastAutoSave(projectName: string): SavedConversation | null;
 //# sourceMappingURL=history.d.ts.map

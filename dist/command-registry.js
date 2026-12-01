@@ -321,6 +321,8 @@ export const MORNINGSTAR_COMMANDS = Object.freeze([
     seed("general.help", "help", "general", "Alle Befehle anzeigen"),
     seed("general.features", "features", "general", "Alle Features anzeigen"),
     seed("general.clear", "clear", "general", "Konversation zuruecksetzen", "/clear [name]", { aliases: ["reset", "new"], whenBusy: "queue" }),
+    seed("sessions.delete", "delete", "sessions", "Sitzung auswählen und nach Bestätigung lokal löschen", "/delete [id] [--memory]", { whenBusy: "run" }),
+    seed("sessions.forget", "forget", "sessions", "Aktuelle Sitzung nach Bestätigung lokal löschen", "/forget [--memory]", { whenBusy: "run" }),
     seed("general.compact", "compact", "general", "Konversation komprimieren", "/compact [focus]", { whenBusy: "queue" }),
     seed("ai.btw", "btw", "ai", "Isolierte Nebenfrage ohne Werkzeuge oder Änderung des Gesprächs", "/btw <Frage>", { whenBusy: "queue" }),
     seed("general.export", "export", "general", "Konversation als Markdown exportieren", "/export [filename]"),

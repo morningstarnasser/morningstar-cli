@@ -31,6 +31,12 @@ export function TerminalPointer({ children }: { children: React.ReactNode }) {
     let drawing = false;
     const draw = () => { if (!drawing) { drawing = true; queueMicrotask(() => { drawing = false; void viewport.renderLive(); }); } };
     internal_eventEmitter.on("morningstar:dock", draw);
+    const forget = (done: (error?: Error) => void) => {
+      finding = false; historySearch = false; pending = []; capture = undefined;
+      details.current.clear(); bridge.current.links.clear();
+      enqueue(async () => { try { await viewport.forget(); done(); } catch (error) { done(error as Error); } });
+    };
+    internal_eventEmitter.on("morningstar:forget", forget);
     stdout.write = ((chunk: string | Uint8Array, ...args: any[]) => {
       viewport.feed(chunk);
       if (viewport.active) { const callback = args.find(arg => typeof arg === "function"); if (callback) queueMicrotask(callback); return true; }
@@ -174,7 +180,7 @@ export function TerminalPointer({ children }: { children: React.ReactNode }) {
     // Install the mirror before Ink Static prints its first frame; those rows
     // otherwise vanish from selection and detail hit-testing after a refresh.
     setReady(true);
-    return () => { disposed = true; disable(); stdout.write = originalWrite; internal_eventEmitter.emit = originalEmit; internal_eventEmitter.off("morningstar:workspace", workspaceOpen); internal_eventEmitter.off("morningstar:workspace-update", workspaceUpdate); internal_eventEmitter.off("morningstar:find", find); internal_eventEmitter.off("morningstar:history-search", onHistorySearch); internal_eventEmitter.off("morningstar:dock", draw); stdout.off("resize", resize); process.off("exit", disable); };
+    return () => { disposed = true; disable(); stdout.write = originalWrite; internal_eventEmitter.emit = originalEmit; internal_eventEmitter.off("morningstar:forget", forget); internal_eventEmitter.off("morningstar:workspace", workspaceOpen); internal_eventEmitter.off("morningstar:workspace-update", workspaceUpdate); internal_eventEmitter.off("morningstar:find", find); internal_eventEmitter.off("morningstar:history-search", onHistorySearch); internal_eventEmitter.off("morningstar:dock", draw); stdout.off("resize", resize); process.off("exit", disable); };
   }, [stdout, internal_eventEmitter]);
   return <Context.Provider value={targets.current}><DockContext.Provider value={dock}><FooterContext.Provider value={footer}><TerminalDetails.Provider value={details.current}><TerminalDocuments.Provider value={stdout.isTTY && process.env.MORNINGSTAR_MOUSE !== "0" ? bridge.current : null}>{ready ? children : null}</TerminalDocuments.Provider></TerminalDetails.Provider></FooterContext.Provider></DockContext.Provider></Context.Provider>;
 }

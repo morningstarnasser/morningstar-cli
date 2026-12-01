@@ -176,3 +176,14 @@ test("resize drains old output and clears the old dock before reflow and queued 
   assert.equal((visible.match(/> draft/g) ?? []).length, 1);
   assert.match(visible, /Folder \+3 -1/);
 });
+
+test("explicit session deletion clears mirrored scrollback, search, selection and stale detail before fresh output", async t => {
+  const f = fixture(t, 70, 8);
+  f.view.feed(Array.from({ length: 30 }, (_, i) => `old-private-nonce ${i}\r\n`).join("")); await f.view.flush();
+  await f.view.find("old-private-nonce"); assert.equal(f.view.active, true);
+  await f.view.forget(); assert.equal(f.view.active, false); assert.equal(f.view.selectedText(), "");
+  assert.doesNotMatch(Array.from({ length: f.view.terminal.buffer.active.length }, (_, i) => f.view.terminal.buffer.active.getLine(i)?.translateToString(true)).join("\n"), /old-private-nonce/);
+  f.view.feed("fresh answer\r\n> draft"); await f.view.renderLive();
+  const offset = f.output().length; await f.view.home(); await f.view.leave();
+  assert.doesNotMatch(f.output().slice(offset), /old-private-nonce/); assert.match(f.output().slice(offset), /fresh answer/);
+});

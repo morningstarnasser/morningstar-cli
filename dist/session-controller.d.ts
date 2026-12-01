@@ -24,6 +24,8 @@ export declare class SessionController {
     update(messages: Message[], model?: string): void;
     save(): SavedConversation | undefined;
     fresh(system: string, name?: string): void;
+    /** Fresh identity without saving the conversation being erased. */
+    discard(system: string): void;
     resume(reference: string, system: string): SavedConversation;
     checkpoint(): string | undefined;
     rename(name: string): void;

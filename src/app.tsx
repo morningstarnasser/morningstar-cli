@@ -1,3 +1,6 @@
+import { prepareInkSessionReset } from "./runtime/ink-session-reset.js";
+import { DeleteSessionDialog, type DeleteTarget } from "./components/DeleteSessionDialog.js";
+import { eraseSession, planSessionErasure, isSessionForgotten, validSessionId, waitForSessionIdle } from "./runtime/session-erasure.js";
 import { useWorkspaceData } from "./hooks/useTerminalDocuments.js";
 import { telegramConnectionMessage } from "./telegram/connection-errors.js";
 import { loadImageBackend } from "./image-backend.js";
@@ -73,7 +76,7 @@ import type { Agent } from "./agents.js";
 import { getAllAgents, createAgent, editAgent, deleteAgent, isBuiltinAgent, loadCustomAgents } from "./custom-agents.js";
 import { addMemory, removeMemory, loadMemories, searchMemories, clearMemories, getMemoryContext } from "./memory.js";
 import { addTodo, toggleTodo, removeTodo, loadTodos, clearDoneTodos, clearAllTodos, getTodoStats } from "./todo.js";
-import { saveConversation, loadConversation, listConversations, deleteConversation, autoSave, getLastAutoSave } from "./history.js";
+import { saveConversation, loadConversation, listConversations, autoSave, getLastAutoSave } from "./history.js";
 import { undoLastChange, getUndoStack, getUndoStackSize, clearUndoStack } from "./undo.js";
 import { THEMES, setTheme as setThemeId, getTheme, getThemeId, listThemes } from "./theme.js";
 import type { Message, CLIConfig, ProjectContext, ToolResult as ToolResultType } from "./types.js";
@@ -330,7 +333,7 @@ function AppBody({ config: initialConfig, ctx, chatOnly, skipPermissions: initia
   const terminalDensity = getTerminalDensity(terminalColumns);
 
   // ── State ──
-  const [config, setConfig] = useState<CLIConfig>(initialConfig);
+  const [config, setConfig] = useState<CLIConfig>(() => ({ ...initialConfig, sessionId: initialConfig.sessionId ?? randomUUID() }));
   const [skipPermissions, setSkipPermissions] = useState(initialSkipPermissions);
   const [cwd, setCwd] = useState<string>(ctx.cwd);
   const [messages, setMessages] = useState<Message[]>(() =>
@@ -342,6 +345,13 @@ function AppBody({ config: initialConfig, ctx, chatOnly, skipPermissions: initia
   session.update(messages, config.model);
   session.project = cwd;
   const [sessionEpoch, setSessionEpoch] = useState(0);
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const [deletePicker, setDeletePicker] = useState<{ memory: boolean; sessions: ReturnType<typeof listConversations> } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const deletingRef = useRef(false);
+  const processingRef = useRef(false);
   const [showRemoteMenu, setShowRemoteMenu] = useState(false);
   const [showRewind, setShowRewind] = useState(false);
   const [inputDraft, setInputDraft] = useState("");
@@ -387,6 +397,7 @@ function AppBody({ config: initialConfig, ctx, chatOnly, skipPermissions: initia
   const [showStatusLine, setShowStatusLine] = useState(true);
   const [activeSkill, setActiveSkill] = useState<Skill | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  processingRef.current = isProcessing;
   const [pendingCdChoices, setPendingCdChoices] = useState<string[]>([]);
   const [showIntro, setShowIntro] = useState(() => motionEnabled() && !initialPrompt && !resumedMessages?.length);
   const [output, setOutput] = useState<OutputItem[]>(() => motionEnabled() && !initialPrompt && !resumedMessages?.length ? [] : [{ id: 0, type: "banner" }]);
@@ -716,13 +727,14 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
 
   // Persist each completed exchange under its stable session identity.
   useEffect(() => {
-    if (!isProcessing) { session.update(messages, config.model); session.save(); }
+    if (!isProcessing && !deletingRef.current) { session.update(messages, config.model); session.save(); }
   }, [messages, isProcessing, config.model]);
 
-  function changeSession(kind: "new" | "resume", reference = ""): void {
-    if (isProcessing || commandBusy.current) throw new Error("Morningstar arbeitet noch. Zuerst mit Esc stoppen.");
-    session.update(messages, config.model);
-    if (kind === "new") session.fresh(getFullSystemPrompt(), reference || undefined);
+  function changeSession(kind: "new" | "resume" | "forgotten", reference = ""): void {
+    if (kind !== "forgotten" && (isProcessing || commandBusy.current)) throw new Error("Morningstar arbeitet noch. Zuerst mit Esc stoppen.");
+    if (kind !== "forgotten") session.update(messages, config.model);
+    if (kind === "forgotten") session.discard(getFullSystemPrompt());
+    else if (kind === "new") session.fresh(getFullSystemPrompt(), reference || undefined);
     else session.resume(reference, getFullSystemPrompt());
     if (process.stdout.isTTY) process.stdout.write("\x1b[2J\x1b[H");
     const nextMessages = [...session.messages];
@@ -733,10 +745,56 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
     agentNotes.current.clear();
     setActivity([]); setBackendAgents([]); setLiveTree(null); setInspectedAgent(null);
     setStreamText(""); setStreamReasoning(""); setTaskLabel(""); setTaskTurn(0);
+    setCurrentBranchId(null); pendingRewind.current = false;
     setShowSessionPicker(false); setShowRewind(false); setInputDraft(""); setDraftImages([]); setPendingCdChoices([]);
-    setSessionEpoch(n => n + 1);
     const replay: OutputItem[] = nextMessages.filter(m => ["user", "assistant"].includes(m.role) && !m.contextKind).map(m => ({ id: nextId.current++, type: m.role === "assistant" ? "ai-response" : "text", streamingText: m.role === "assistant" ? m.content : undefined, content: `${m.role === "user" ? "> " : ""}${m.content}` }));
-    setOutput([{ id: nextId.current++, type: "banner" }, ...replay, { id: nextId.current++, type: "success", content: kind === "new" ? "Neue Sitzung gestartet. /resume öffnet den bisherigen Verlauf." : `Sitzung „${session.name}“ fortgesetzt.` }]);
+    setOutput([{ id: nextId.current++, type: "banner" }, ...replay, { id: nextId.current++, type: kind === "forgotten" && reference === "partial" ? "error" : "success", content: kind === "forgotten" ? (reference === "partial" ? "Frische Sitzung gestartet; lokale Löschung noch unvollständig." : "Sitzung lokal gelöscht. Frische Sitzung gestartet.") : kind === "new" ? "Neue Sitzung gestartet. /resume öffnet den bisherigen Verlauf." : `Sitzung „${session.name}“ fortgesetzt.` }]);
+    setSessionEpoch(n => n + 1);
+  }
+  function openDeleteConfirmation(id: string, memory: boolean): void {
+    try {
+      const current = planSessionErasure(id, memory).ids.includes(session.id);
+      const stored = id === session.id ? { id, name: session.name || "Aktuelle Sitzung", project: cwd, savedAt: new Date().toISOString() } : loadConversation(id);
+      if (!stored && !isSessionForgotten(id)) { addOutput({ type: "error", content: "Sitzung nicht gefunden. /delete zeigt die gespeicherten Sitzungen." }); return; }
+      setDeleteError("");
+      setDeleteTarget({ ...(stored ?? { id, name: "Löschung erneut prüfen", project: "Lokaler Sitzungsspeicher", savedAt: "" }), memory, current });
+    } catch (error) { addOutput({ type: "error", content: (error as Error).message }); }
+  }
+  async function confirmSessionDeletion(): Promise<void> {
+    if (!deleteTarget || deletingRef.current) return;
+    deletingRef.current = true; setDeleteBusy(true); setDeleteError("");
+    try {
+      // Resolve ownership before stopping anything, then re-read after work settles.
+      const first = planSessionErasure(deleteTarget.id, deleteTarget.memory);
+      const current = first.ids.includes(session.id);
+      if (current && !deleteTarget.current) throw new Error("Die Auswahl betrifft jetzt auch die aktive Sitzung. Bitte erneut auswählen und bestätigen.");
+      const resetRenderer = current ? await prepareInkSessionReset() : () => {};
+      if (current) {
+        fileWatcherRef.current?.stop(); stopDashboard();
+        internal_eventEmitter.emit("morningstar:discard-input");
+        abortRef.current?.abort(); cancelApprovals(); pendingRewind.current = false;
+        for (const id of first.ids) telegramRef.current?.discardSession(id);
+        await waitForSessionIdle(() => processingRef.current || Boolean(abortRef.current) || commandBusy.current);
+      }
+      const result = eraseSession(planSessionErasure(deleteTarget.id, deleteTarget.memory));
+      for (const id of result.ids) telegramRef.current?.discardSession(id);
+      if (current) {
+        resetRenderer();
+        await new Promise<void>((resolve, reject) => {
+          if (!internal_eventEmitter.emit("morningstar:forget", (error?: Error) => error ? reject(error) : resolve())) { if (process.stdout.isTTY) process.stdout.write("\x1b[3J\x1b[2J\x1b[H"); resolve(); }
+        });
+        changeSession("forgotten", result.complete ? "" : "partial");
+      }
+      setHistoryRevision(value => value + 1);
+      if (!result.complete) {
+        setDeleteError(`Löschen unvollständig. Erneut bestätigen, um die verbliebenen Dateien zu prüfen. ${result.errors.join("; ")}`);
+        return;
+      }
+      setDeleteTarget(null);
+      if (!current) addOutput({ type: "success", content: `Sitzung „${deleteTarget.name}“ lokal gelöscht. Die aktuelle Sitzung läuft weiter.` });
+      if (result.legacyRecords) addOutput({ type: "info", content: "Ältere gespeicherte Einträge ohne eindeutige Sitzungszuordnung bleiben erhalten." });
+    } catch (error) { setDeleteError((error as Error).message); }
+    finally { deletingRef.current = false; setDeleteBusy(false); }
   }
   function renameSession(name: string): void {
     session.update(messages, config.model); session.rename(name);
@@ -787,7 +845,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
 
   // ── SIGINT handler + ctrl+o expand/collapse ──
   useInput((_input, key) => {
-    if (historySearchRef.current || telegramSetup) return;
+    if (historySearchRef.current || telegramSetup || deletePicker || deleteTarget || deleteBusy) return;
     if (terminalReport(_input) || showRemoteMenu) return;
     if (showIntro) finishIntro();
     if (key.ctrl && _input === "c" && selectionRef.current) {
@@ -819,7 +877,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
         stopDashboard();
         // Auto-save on exit
         if (messages.length > 2) {
-          autoSave(messages, ctx.projectName, config.model);
+          autoSave(messages, ctx.projectName, config.model, session.id);
         }
         addOutput({ type: "text", content: "* Bis bald!" });
         setTimeout(() => exit(), 100);
@@ -999,6 +1057,22 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
         return true;
       }
 
+      case "/delete":
+      case "/forget": {
+        const args = arg.split(/\s+/).filter(Boolean), memory = args.includes("--memory");
+        const refs = args.filter(value => value !== "--memory");
+        if (refs.length > 1 || refs.some(value => !validSessionId(value)) || cmd === "/forget" && refs.length) {
+          addOutput({ type: "error", content: "Verwendung: /delete [id] [--memory] oder /forget [--memory]" }); return true;
+        }
+        setDeleteError("");
+        if (cmd === "/forget" || refs.length) openDeleteConfirmation(refs[0] || session.id, memory);
+        else {
+          const all = listConversations().filter(s => s.id !== session.id);
+          all.unshift({ id: session.id, name: session.name || "Aktuelle Sitzung", project: cwd, savedAt: new Date().toISOString(), messageCount: messages.filter(m => m.role !== "system").length });
+          setDeletePicker({ memory, sessions: all });
+        }
+        return true;
+      }
       case "/clear":
         try { changeSession("new", arg); } catch (error) { addOutput({ type: "error", content: (error as Error).message }); }
         return true;
@@ -1554,7 +1628,8 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
         }
         if (subCmd === "delete" && parts[2]) {
           const reference = parts.slice(2).join(" ");
-          if (deleteConversation(reference)) addOutput({ type: "success", content: `Session "${reference}" geloescht.` });
+          const target = loadConversation(reference);
+          if (target) openDeleteConfirmation(target.id, false);
           else addOutput({ type: "error", content: describeMissingSession(reference) });
           return true;
         }
@@ -2488,7 +2563,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
         }
         // Auto-save on quit
         if (messages.length > 2) {
-          autoSave(messages, ctx.projectName, config.model);
+          autoSave(messages, ctx.projectName, config.model, session.id);
         }
         // Save branch state
         if (currentBranchId) {
@@ -2656,7 +2731,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
     input: string,
     runContext: InputRunContext = {},
   ) => {
-    if (!input.trim()) return;
+    if (!input.trim() || deletingRef.current) return;
     const localRoute = classifyLocalInput(input, runContext);
 
     // ── Pending CD choice: user picks a number ──
@@ -3285,7 +3360,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
 
   const footerBranches = [...new Map([...(liveTree?.treeBranches ?? []), ...backendAgents].map(b => [b.taskId ?? b.agentId, b])).values()];
   telegramBridge.current.message = async (text, images) => {
-    if (telegramSetup || showRemoteMenu || showRewind || showSessionPicker || pendingApproval || showModelPicker || showLoginPicker || pendingKeyOption || oauthRunning) throw new Error("Zuerst den offenen Dialog im Terminal schliessen.");
+    if (deleteTarget || deletePicker || deleteBusy || telegramSetup || showRemoteMenu || showRewind || showSessionPicker || pendingApproval || showModelPicker || showLoginPicker || pendingKeyOption || oauthRunning) throw new Error("Zuerst den offenen Dialog im Terminal schliessen.");
     if (isProcessing || commandBusy.current) throw new Error("Sitzung arbeitet bereits. Nachricht erneut senden.");
     commandBusy.current = true;
     try {
@@ -3312,7 +3387,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
     return { ...b, detail: [note?.task, b.detail, note?.text].filter(Boolean).join("\n\n") };
   });
   useWorkspaceData({
-    scope: `${cwd}:${session.id}`, cwd, name: session.name, model: config.model, busy: isProcessing || commandBusy.current,
+    scope: `${cwd}:${session.id}`, cwd, name: session.name, model: config.model, busy: isProcessing || commandBusy.current || Boolean(deleteTarget || deletePicker || deleteBusy),
     blocked: Boolean(pendingApproval || showRemoteMenu || showRewind || showSessionPicker || showModelPicker || showLoginPicker || pendingKeyOption || oauthRunning || telegramSetup),
     status: pendingApproval ? "Freigabe wartet im Chat" : isProcessing ? taskLabel || "Morningstar arbeitet" : "Bereit",
     conversation: [...messages.filter(m => ["user", "assistant"].includes(m.role) && !m.contextKind).slice(-4).map(m => `${m.role === "user" ? "Du" : "Morningstar"}: ${m.content}`), streamText].filter(Boolean).join("\n\n").slice(-12000),
@@ -3324,7 +3399,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
   remoteBridge.current = {
     snapshot: () => ({
       revision: transcriptRevision.current.revision,
-      id: session.id, name: session.name, model: config.model, project: cwd, busy: isProcessing || commandBusy.current, stream: displayText(streamText),
+      id: session.id, name: session.name, model: config.model, project: cwd, busy: isProcessing || commandBusy.current || Boolean(deleteTarget || deletePicker || deleteBusy), stream: displayText(streamText),
       messages: messages.filter(m => ["user", "assistant"].includes(m.role) && !m.contextKind && m.content.trim()).slice(-100).map(m => ({ role: m.role, content: displayText(m.content).slice(0, 32000), ...(m.isError ? { isError: true } : {}) })),
       agents: allBranches.map(b => ({ ...b, taskId: b.taskId ?? b.agentId })),
       activity: activity.filter(a => ["running", "waiting"].includes(a.status)).slice(-4).map(a => ({ label: displayText(a.label), status: a.status })),
@@ -3336,7 +3411,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
     action: a => {
       if (a.type === "stop") { abortRef.current?.abort(); cancelApprovals(); return; }
       if (a.type === "approve") { if (!approvalResolverRef.current || a.approvalId !== approvalId.current) throw new Error("Diese Freigabe ist nicht mehr aktuell."); resolveApproval(a.allow!); return; }
-      if (isProcessing || commandBusy.current) throw new Error("Morningstar arbeitet noch. Zuerst stoppen oder den Abschluss abwarten.");
+      if (isProcessing || commandBusy.current || deleteTarget || deletePicker || deletingRef.current) throw new Error("Morningstar arbeitet noch oder ein Dialog ist offen. Zuerst abschliessen.");
       if (showModelPicker || showLoginPicker || pendingKeyOption || oauthRunning || showSessionPicker || showRewind || showRemoteMenu) throw new Error("Schliesse zuerst den Dialog im Terminal.");
       if (a.type === "new") { changeSession("new"); return; }
       if (a.type === "resume") { changeSession("resume", a.sessionId); return; }
@@ -3585,6 +3660,8 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
         ) : null}
 
         {showRemoteMenu && remoteRef.current ? <RemoteControlPanel url={remoteRef.current.url} onChoose={choice => { setShowRemoteMenu(false); if (choice !== "close") void remoteCommand(choice).catch(error => addOutput({ type: "error", content: error.message })); }} /> : null}
+        {deletePicker ? <SessionPicker deleting currentId={session.id} sessions={deletePicker.sessions} onSelect={id => { openDeleteConfirmation(id, deletePicker.memory); setDeletePicker(null); }} onClose={() => setDeletePicker(null)} /> : null}
+        {deleteTarget ? <DeleteSessionDialog key={deleteTarget.id} target={deleteTarget} current={deleteTarget.current} busy={deleteBusy} error={deleteError} onConfirm={() => { void confirmSessionDeletion(); }} onCancel={() => { if (!deletingRef.current) { setDeleteTarget(null); setDeleteError(""); } }} /> : null}
         {showRewind ? <RewindPicker messages={messages} busy={isProcessing} onChoose={(index, action) => { void applyRewind(index, action); }} onClose={() => { if (isProcessing) abortRef.current?.abort(); else setShowRewind(false); }} /> : null}
         {showSessionPicker ? <SessionPicker sessions={session.list()} onSelect={id => { try { changeSession("resume", id); } catch (error) { addOutput({ type: "error", content: (error as Error).message }); } }} onClose={() => setShowSessionPicker(false)} /> : null}
         {inspectedAgent ? <Box flexDirection="column" borderStyle="round" borderColor={accent} paddingX={1}>
@@ -3602,6 +3679,8 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
         <Box marginTop={0}>
           <Input
             key={sessionEpoch}
+            sessionId={session.id}
+            historyRevision={historyRevision}
             initialValue={inputDraft}
             seedImages={[...messages.flatMap(m => m.images ?? []), ...draftImages]}
             onSendNow={() => { if (abortRef.current) { steeringRef.current = true; abortRef.current.abort(); cancelApprovals(); setTaskLabel("Neue Nachricht wird übernommen..."); } }}
@@ -3625,7 +3704,7 @@ Bereits angehängte Bilder mit [Image #N] werden dem Modell als Bilddaten überg
             suggestions={slashCommands}
             vimMode={vimMode}
             cwd={cwd}
-            isActive={!showRemoteMenu && !showRewind
+            isActive={!deletePicker && !deleteTarget && !deleteBusy && !showRemoteMenu && !showRewind
               && !telegramSetup
               && !showSessionPicker
               && !pendingApproval

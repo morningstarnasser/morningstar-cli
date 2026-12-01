@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { isSessionForgotten } from "./runtime/session-erasure.js";
 import type { Message } from "./types.js";
 
 // ─── Types ───────────────────────────────────────────────
@@ -59,6 +60,7 @@ export function createBranch(
   parentBranch?: string,
   metadata?: Record<string, string>,
 ): ConversationBranch {
+  if (isSessionForgotten(sessionId)) throw new Error("Diese Sitzung wurde gelöscht.");
   ensureDir();
   const dir = getSessionDir(sessionId);
   const id = generateId();
@@ -85,6 +87,7 @@ export function createBranch(
  * Save/update a branch with new messages.
  */
 export function saveBranch(sessionId: string, branch: ConversationBranch): void {
+  if (isSessionForgotten(sessionId)) return;
   ensureDir();
   const dir = getSessionDir(sessionId);
   branch.updatedAt = new Date().toISOString();

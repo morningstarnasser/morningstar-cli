@@ -1,6 +1,7 @@
 declare const VALID_DOMAINS: readonly ["code-style", "testing", "git", "debugging", "workflow", "general"];
 type Domain = typeof VALID_DOMAINS[number];
 export interface Observation {
+    sourceSessionId?: string;
     timestamp: string;
     event: string;
     tool?: string;
@@ -11,6 +12,7 @@ export interface Observation {
     duration?: number;
 }
 export interface Instinct {
+    sourceSessionId?: string;
     disabled?: boolean;
     source?: "user-correction" | "verified-check" | "imported";
     id: string;

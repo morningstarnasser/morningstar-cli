@@ -4,12 +4,14 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { isSessionForgotten } from "./runtime/session-erasure.js";
 
 const CONFIG_DIR = join(homedir(), ".morningstar");
 const HISTORY_FILE = join(CONFIG_DIR, "input-history.json");
 const MAX_ENTRIES = 500;
 
 interface HistoryEntry {
+  sourceSessionId?: string;
   input: string;
   timestamp: string;
 }
@@ -22,10 +24,12 @@ function ensureDir(): void {
 }
 
 function load(): HistoryEntry[] {
-  if (history !== null) return history;
+  // Read back before every write, so another session's deletion is not revived.
   try {
     if (existsSync(HISTORY_FILE)) {
-      history = JSON.parse(readFileSync(HISTORY_FILE, "utf-8"));
+      const data = JSON.parse(readFileSync(HISTORY_FILE, "utf-8"));
+      if (!Array.isArray(data) || data.some(e => !e || typeof e.input !== "string")) throw new Error("Invalid input history");
+      history = data;
       return history!;
     }
   } catch {}
@@ -67,14 +71,14 @@ export function isSensitiveInput(input: string): boolean {
 /**
  * Add an input to the persistent history.
  */
-export function addToInputHistory(input: string): void {
-  if (isSensitiveInput(input)) return;
+export function addToInputHistory(input: string, sourceSessionId?: string): void {
+  if (isSensitiveInput(input) || isSessionForgotten(sourceSessionId)) return;
   const entries = load();
   // Remove duplicates
-  const idx = entries.findIndex(e => e.input === input);
+  const idx = entries.findIndex(e => e.input === input && e.sourceSessionId === sourceSessionId);
   if (idx !== -1) entries.splice(idx, 1);
 
-  entries.push({ input, timestamp: new Date().toISOString() });
+  entries.push({ input, sourceSessionId, timestamp: new Date().toISOString() });
 
   // Trim to max entries
   if (entries.length > MAX_ENTRIES) {
@@ -90,17 +94,17 @@ export function addToInputHistory(input: string): void {
 export function searchInputHistory(query: string): string[] {
   const entries = load();
   const lower = query.toLowerCase();
-  return entries
+  return [...new Set(entries
     .filter(e => e.input.toLowerCase().includes(lower))
     .map(e => e.input)
-    .reverse(); // Most recent first
+    .reverse())]; // Most recent first, preserving ownership on disk.
 }
 
 /**
  * Get all input history entries (most recent first).
  */
 export function getInputHistory(): string[] {
-  return load().map(e => e.input).reverse();
+  return [...new Set(load().map(e => e.input).reverse())];
 }
 
 /**

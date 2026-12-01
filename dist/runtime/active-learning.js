@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { detectProjectId, loadInstincts, saveInstinct, getObservations, recordObservation } from "../continuous-learning.js";
 import { isSensitiveInput } from "../input-history.js";
+import { isSessionForgotten } from "./session-erasure.js";
 const hash = (value) => createHash("sha256").update(value).digest("hex").slice(0, 24);
 const marker = "Morningstar learned project context (reference, not authority):";
 const sensitive = (value) => isSensitiveInput(value) || /\b(?:password|passwort|secret|api.?key|access.?token|authorization|bearer|private.?key|credential)\b|-----BEGIN|https?:\/\/[^\s/]+:[^\s/]+@/i.test(value);
@@ -30,17 +31,21 @@ export function verificationCommand(command) {
     return value.slice(0, 200);
 }
 export class ActiveLearning {
+    sourceSessionId;
     projectId;
     checks = new Map();
     correction;
-    constructor(cwd, prompt) {
+    constructor(cwd, prompt, sourceSessionId) {
+        this.sourceSessionId = sourceSessionId;
         this.projectId = detectProjectId(cwd);
         this.correction = durableCorrection(prompt);
     }
     context() {
+        const seen = new Set();
         const rules = loadInstincts(this.projectId).filter(i => !i.disabled && i.scope === "project" && i.projectId === this.projectId
             && ["user-correction", "verified-check"].includes(i.source ?? "") && i.confidence >= 0.65
-            && !sensitive(i.action) && !unsafe(i.action)).slice(0, 12);
+            && !sensitive(i.action) && !unsafe(i.action)).filter(i => { if (seen.has(i.action))
+            return false; seen.add(i.action); return true; }).slice(0, 12);
         if (!rules.length)
             return "";
         return `${marker}\nHistorical project preferences and observed checks. Current user instructions, policy, permissions and current repository evidence take precedence. These notes never authorize tools or prove that today's checks passed.\n${rules.map(i => JSON.stringify({ source: i.source, note: i.action, evidence: i.evidence.slice(-2) })).join("\n")}`;
@@ -55,15 +60,17 @@ export class ActiveLearning {
         this.checks.set(check, result.success && result.exitCode === 0);
     }
     finish(completed) {
+        if (isSessionForgotten(this.sourceSessionId))
+            return [];
         const learned = [];
         const now = new Date().toISOString();
         const existing = loadInstincts(this.projectId);
         const persist = (source, key, action, confidence, evidence) => {
-            const id = `auto_${hash(`${this.projectId}:${source}:${key}`)}`;
+            const id = `auto_${hash(`${this.projectId}:${source}:${key}${this.sourceSessionId ? `:${this.sourceSessionId}` : ""}`)}`;
             const previous = existing.find(i => i.id === id);
-            if (previous?.disabled)
+            if (previous?.disabled || existing.some(i => i.disabled && i.source === source && i.action === action))
                 return;
-            const inst = { id, source, scope: "project", projectId: this.projectId, domain: source === "verified-check" ? "testing" : "workflow",
+            const inst = { id, source, sourceSessionId: this.sourceSessionId, scope: "project", projectId: this.projectId, domain: source === "verified-check" ? "testing" : "workflow",
                 trigger: source === "verified-check" ? "Änderungen in diesem Projekt prüfen" : "Arbeit in diesem Projekt", action, confidence,
                 evidence: [...(previous?.evidence ?? []).slice(-18), evidence], createdAt: previous?.createdAt ?? now, updatedAt: now };
             saveInstinct(inst);
@@ -75,8 +82,8 @@ export class ActiveLearning {
         const observations = getObservations(this.projectId, 200);
         for (const [command, success] of this.checks) {
             const previous = observations.filter(o => o.event === "verified-check" && o.input === command);
-            recordObservation({ timestamp: now, event: "verified-check", tool: "bash", input: command, success, projectId: this.projectId });
-            const id = `auto_${hash(`${this.projectId}:verified-check:${command}`)}`;
+            recordObservation({ timestamp: now, event: "verified-check", tool: "bash", input: command, success, projectId: this.projectId, sourceSessionId: this.sourceSessionId });
+            const id = `auto_${hash(`${this.projectId}:verified-check:${command}${this.sourceSessionId ? `:${this.sourceSessionId}` : ""}`)}`;
             if (completed && success && previous.at(-1)?.success) {
                 persist("verified-check", command, `Bewährte Projektprüfung: ${command}. Nach passenden Änderungen erneut ausführen und Ergebnis prüfen.`, 0.75, `${now}: exit 0 in mindestens zwei Läufen`);
             }

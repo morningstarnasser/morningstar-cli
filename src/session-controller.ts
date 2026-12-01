@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { saveConversation, loadConversation, listConversations, type SavedConversation } from "./history.js";
 import type { Message } from "./types.js";
+import { isSessionForgotten } from "./runtime/session-erasure.js";
 
 export const cleanSessionName = (name: string): string => {
   const value = name.trim();
@@ -27,7 +28,7 @@ export class SessionController {
   private store: SessionStore;
   update(messages: Message[], model = this.model) { this.messages = messages; this.model = model; }
   save(): SavedConversation | undefined {
-    if (!this.persist || !this.messages.some(m => m.role === "user" && !m.contextKind)) return;
+    if (!this.persist || isSessionForgotten(this.id) || !this.messages.some(m => m.role === "user" && !m.contextKind)) return;
     this.name ||= this.messages.find(m => m.role === "user" && !m.contextKind)!.content.replace(/[\r\n\x00-\x1f]/g, " ").slice(0, 80) || "Neue Sitzung";
     return this.store.save(this.name, this.messages, this.model, this.project, this.id);
   }
@@ -36,6 +37,8 @@ export class SessionController {
     this.save(); this.id = randomUUID(); this.name = nextName;
     this.messages = [{ role: "system", content: system }];
   }
+  /** Fresh identity without saving the conversation being erased. */
+  discard(system: string) { this.id = randomUUID(); this.name = ""; this.messages = [{ role: "system", content: system }]; }
   resume(reference: string, system: string): SavedConversation {
     const next = this.store.load(reference);
     if (!next) throw new Error(`Session "${reference}" nicht gefunden.`);
@@ -47,7 +50,7 @@ export class SessionController {
   checkpoint(): string | undefined {
     if (!this.persist || !this.messages.some(m => m.role === "user" && !m.contextKind)) return;
     const id = randomUUID();
-    this.store.save(`Vor Rewind · ${this.name || "Sitzung"}`.slice(0, 120), this.messages, this.model, this.project, id);
+    this.store.save(`Vor Rewind · ${this.name || "Sitzung"}`.slice(0, 120), this.messages, this.model, this.project, id, this.id);
     return id;
   }
   rename(name: string) { this.name = cleanSessionName(name); this.save(); }

@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, unlink
 import { randomBytes } from "node:crypto";
 import { join, dirname, basename } from "node:path";
 import { homedir } from "node:os";
+import { isSessionForgotten } from "./runtime/session-erasure.js";
 const CONFIG_DIR = join(homedir(), ".morningstar");
 const HISTORY_DIR = join(CONFIG_DIR, "history");
 function privateDirectory(path) {
@@ -38,6 +39,8 @@ function readSession(path) {
         if ((!ID_PATTERN.test(data.id) && !/^autosave-[a-zA-Z0-9_-]+$/.test(data.id)) || (basename(path) !== `${data.id}.json` && basename(path) !== `${String(data.id).replace(/^autosave-/, "")}.json`) || typeof data.name !== "string" || typeof data.project !== "string" || typeof data.savedAt !== "string" || !Number.isFinite(Date.parse(data.savedAt)) || !Array.isArray(data.messages))
             return null;
         if (data.messages.some((m) => !m || !["system", "user", "assistant", "tool"].includes(m.role) || typeof m.content !== "string" || (m.images !== undefined && (!Array.isArray(m.images) || !m.images.every(isImageAttachment)))))
+            return null;
+        if (isSessionForgotten(data.id) || isSessionForgotten(data.sourceSessionId))
             return null;
         return { ...data, messageCount: data.messages.length };
     }
@@ -91,11 +94,16 @@ export function resolveConversationId(reference) {
  * Persist a conversation. Passing `existingId` overwrites that session instead
  * of creating a copy, which is what renaming an open session must do.
  */
-export function saveConversation(name, messages, model, project, existingId) {
+export function saveConversation(name, messages, model, project, existingId, sourceSessionId) {
     ensureDir();
     const reusable = existingId && conversationPath(existingId) ? existingId : undefined;
     const id = reusable ?? generateId();
+    if (!sourceSessionId && reusable)
+        sourceSessionId = readSession(conversationPath(reusable))?.sourceSessionId;
+    if (isSessionForgotten(id) || isSessionForgotten(sourceSessionId))
+        throw new Error("Diese Sitzung wurde gelöscht und wird nicht erneut gespeichert.");
     const conv = {
+        sourceSessionId,
         id,
         name,
         messages,
@@ -176,12 +184,15 @@ function ensureAutoSaveDir() {
     privateDirectory(CONFIG_DIR);
     privateDirectory(AUTOSAVE_DIR);
 }
-export function autoSave(messages, projectName, model) {
+export function autoSave(messages, projectName, model, sourceSessionId) {
+    if (isSessionForgotten(sourceSessionId))
+        return;
     ensureAutoSaveDir();
     const safeName = projectName.replace(/[^a-zA-Z0-9_-]/g, "_");
     const filePath = join(AUTOSAVE_DIR, `${safeName}.json`);
     try {
         const data = {
+            sourceSessionId,
             id: `autosave-${safeName}`,
             name: `AutoSave: ${projectName}`,
             messages,

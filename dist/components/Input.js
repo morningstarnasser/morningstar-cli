@@ -47,7 +47,7 @@ function getFileCompletions(partial, cwd, maxResults = 8) {
         return [];
     }
 }
-export function Input({ onSubmit, activeAgent, planMode, permissionMode = "ask", modeLocked, onCycleMode, thinkMode, isProcessing, suggestions, vimMode, cwd, isActive = true, onSelectionChange, onHistorySearchChange, onCancel, onSendNow, initialValue = "", seedImages = [] }) {
+export function Input({ sessionId, historyRevision, onSubmit, activeAgent, planMode, permissionMode = "ask", modeLocked, onCycleMode, thinkMode, isProcessing, suggestions, vimMode, cwd, isActive = true, onSelectionChange, onHistorySearchChange, onCancel, onSendNow, initialValue = "", seedImages = [] }) {
     const { prompt, accent, warning, dim, primary } = useTheme();
     const columns = useTerminalColumns();
     const rule = composerRule(columns);
@@ -103,7 +103,7 @@ export function Input({ onSubmit, activeAgent, planMode, permissionMode = "ask",
     }
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [selectedSuggIdx, setSelectedSuggIdx] = useState(0);
-    const { history, isNavigating, addToHistory, navigateUp, navigateDown, resetNavigation } = useCommandHistory();
+    const { history, isNavigating, addToHistory, navigateUp, navigateDown, resetNavigation } = useCommandHistory(sessionId, historyRevision);
     const searchMatches = historySearch ? history.filter(text => text.toLocaleLowerCase().includes(historySearch.query.toLocaleLowerCase())) : [];
     // Helper: update value AND put cursor at the end (used for history nav, completions, clear)
     function setValueEnd(next) {
@@ -119,18 +119,23 @@ export function Input({ onSubmit, activeAgent, planMode, permissionMode = "ask",
     const sendPrefix = useRef(0);
     function enqueue(text) { queuedRef.current = [...queuedRef.current, text]; setQueued([...queuedRef.current]); }
     function clearQueue() { queuedRef.current = []; setQueued([]); }
+    useEffect(() => {
+        const discard = () => { clearQueue(); setValueEnd(""); setHistorySearch(null); resetNavigation(); };
+        internal_eventEmitter.on("morningstar:discard-input", discard);
+        return () => { internal_eventEmitter.off("morningstar:discard-input", discard); };
+    }, [internal_eventEmitter]);
     // Vim mode state
     const [vimModeState, setVimModeState] = useState("normal");
     // When processing finishes and there's a queued message, auto-submit it
     useEffect(() => {
-        if (!isProcessing && queuedRef.current.length) {
+        if (isActive && !isProcessing && queuedRef.current.length) {
             const msg = queuedRef.current.shift();
             setQueued([...queuedRef.current]);
             // The queued draft was cleared when enqueued. Preserve newer typing.
             if (!submit(msg))
                 setValueEnd(msg);
         }
-    }, [isProcessing, onSubmit]);
+    }, [isActive, isProcessing, onSubmit]);
     // Compute prompt text
     let promptText = "> ";
     let promptColor = prompt;
@@ -373,7 +378,7 @@ export function Input({ onSubmit, activeAgent, planMode, permissionMode = "ask",
             return;
         }
         if (isProcessing) {
-            if (key.return && /^(\/activity|\/rc|\/remote-control)(?:\s|$)/.test(value.trim())) {
+            if (key.return && /^(\/activity|\/rc|\/remote-control|\/delete|\/forget)(?:\s|$)/.test(value.trim())) {
                 if (!submit(value.trim()))
                     return;
                 setValueEnd("");

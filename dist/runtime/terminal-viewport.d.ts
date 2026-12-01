@@ -72,5 +72,6 @@ export declare class TerminalViewport {
     paint(): void;
     resize(columns: number, rows: number): Promise<void> | undefined;
     dispose(): void;
+    forget(): Promise<void>;
 }
 //# sourceMappingURL=terminal-viewport.d.ts.map

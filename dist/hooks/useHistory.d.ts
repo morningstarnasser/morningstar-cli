@@ -1,4 +1,4 @@
-export declare function useCommandHistory(): {
+export declare function useCommandHistory(sessionId?: string, revision?: number): {
     history: string[];
     isNavigating: boolean;
     addToHistory: (cmd: string) => void;

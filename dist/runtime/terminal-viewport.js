@@ -512,5 +512,30 @@ export class TerminalViewport {
         this.disposed = true;
         this.terminal.dispose();
     }
+    async forget() {
+        this.options.workspace?.close();
+        await this.flush();
+        if (this.disposed)
+            return;
+        if (this.active)
+            this.options.write(`${CSI}?1049l`);
+        this.active = false;
+        this.snapshot = [];
+        this.paintedRows = [];
+        this.anchor = this.end = null;
+        this.searching = false;
+        this.searchQuery = "";
+        this.searchMatches = [];
+        this.detailTitle = "";
+        this.notice = "";
+        this.pendingUpdates = 0;
+        this.dragging = false;
+        if (this.footerTimer) {
+            clearTimeout(this.footerTimer);
+            this.footerTimer = undefined;
+        }
+        this.terminal.reset();
+        this.options.write(`${CSI}3J${CSI}2J${CSI}H`);
+    }
 }
 //# sourceMappingURL=terminal-viewport.js.map

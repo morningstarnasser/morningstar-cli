@@ -365,7 +365,7 @@ async function runAgentLoop(messages, config, cwd, options = {}) {
             : options.statusShortcuts ?? (options.streamFn ? undefined : loadStatusShortcuts())) : undefined;
     if (config.selfImprovement === true && !config.noSessionPersistence && options.enableTools !== false && options.enableSwarm !== false && !signal?.aborted) {
         try {
-            learning = new ActiveLearning(cwd, messages.filter(m => m.role === "user" && !m.contextKind).at(-1)?.content ?? "");
+            learning = new ActiveLearning(cwd, messages.filter(m => m.role === "user" && !m.contextKind).at(-1)?.content ?? "", config.sessionId);
             const context = learning.context();
             if (context) {
                 let taskIndex = conversation.length;

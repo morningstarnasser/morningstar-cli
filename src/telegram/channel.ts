@@ -37,6 +37,14 @@ export class TelegramChannel {
   private sentMessages = new Map<number, number>();
   private timer?: ReturnType<typeof setInterval>;
   private queue: Job[] = [];
+  /** Drop owned in-memory jobs when a terminal session is explicitly erased. */
+  discardSession(id: string) {
+    this.queue = this.queue.filter(job => job.session !== id);
+    if (this.active?.session === id) { this.active.cancelled = true; this.active = undefined; }
+    if (this.linked?.session === id) this.linked = undefined;
+    for (const [key, value] of this.callbacks) if (value.session === id) this.callbacks.delete(key);
+    this.approvalSent = "";
+  }
   private active?: Job & { done: boolean; cancelled?: boolean; responseBefore: string; revisionBefore: number; messageId: number | null; status: string; error?: string; startedAt: number; workBefore: number; editedAt?: number; delivery?: { pages: ReturnType<typeof telegramPages>; next: number } };
   private callbacks = new Map<string, { chat: number; session: string; approval?: string; allow?: boolean; view?: "status" | "help"; expires: number }>();
   private approvalSent = "";

@@ -1,6 +1,6 @@
 # Morningstar CLI
 
-Current release: **1.7.1** (2026-11-30).
+Current release: **1.8.0** (2026-12-01).
 
 A local-first, multi-provider coding assistant for your terminal. Morningstar combines
 editable input, visible tool work, parallel agents, shared skills and private phone access.
@@ -118,6 +118,8 @@ The Codex adapter observes its public tool events and retains its read-only sand
 | `/help` | Show the current command registry and supported options |
 | `/model`, `/login` | Select a provider/model and authenticate |
 | `/new`, `/clear` | Save the previous conversation, start a new session and clear the visible transcript |
+| `/delete [id] [--memory]` | Select a session, review its identity and confirm local deletion |
+| `/forget [--memory]` | Confirm deletion of the current session and start fresh |
 | `/resume [name or id]` | Pick or resume a saved conversation in this project |
 | `/rename <name>` | Rename the current session |
 | `/rewind` or double Esc | Pick a message to restore or summarize from/up to; preserve the old conversation |
@@ -643,3 +645,35 @@ The duration runs from this CLI process's start, including idle time; opening a 
 conversation does not add its historical runtime. Seconds are shown below one minute,
 then minutes, then hours/minutes. Long folder names shorten in narrow terminals.
 `/statusline` toggles this footer along with the existing model status.
+
+
+## Delete sessions (1.8.0)
+
+`/delete` opens a searchable list of saved sessions across projects, with the current
+session marked. Select one with ↑/↓ and Enter. The next dialog shows its name,
+project, date and ID; **Cancel is selected by default**. Choose Delete and confirm
+with Enter. `/delete <id>` opens that confirmation directly. `/forget` is the
+shortcut for the current session. `/history delete <reference>` also asks for
+confirmation.
+
+Deletion removes the local transcript, compactions and associated rewind snapshots,
+autosaves, branches and attributed input history. Deleting the current session
+stops its active work, drops queued terminal and Telegram messages, clears the
+terminal replay buffer and starts a fresh identity with the same folder and model.
+Deleting another saved session keeps the current conversation. Code and other
+sessions are preserved; deleting conversation history does not undo file edits or
+actions already performed by tools.
+
+Permanent memory is preserved by default. Add `--memory` to remove automatic
+learning records explicitly attributed to this session. Manual memory, AGENTS,
+imported rules and older records without a session identifier remain. Ownership is
+recorded for new input, autosaves, rewind snapshots and automatic learning from
+this release onward; old records are not guessed from their text. Minimal deletion
+markers contain IDs and timestamps, never transcript text, and stop stale writers
+from restoring deleted sessions. Already open copies in other processes can still
+hold their in-memory context; close them after deletion.
+
+This is local deletion, not secure disk erasure or a request to remove backups,
+exports, clipboard content, provider-side logs or Telegram chat messages. Partial
+filesystem failures remain visible and can be retried; they are never reported as
+successful deletion.
