@@ -5,7 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { listCodexModels } from "./providers/codex-cli.js";
+import { listCodexModels, refreshCodexModels } from "./providers/codex-cli.js";
 // Only known, reviewed protocols are executed. Finding an arbitrary executable
 // does not prove it can be used as a model backend.
 export const CLI_PROVIDERS = [
@@ -113,6 +113,7 @@ export async function refreshCliProviders(options = {}) {
                     if (!/logged in/i.test(r.stdout + r.stderr))
                         throw new Error("login");
                     entry.state = "authenticated";
+                    refreshCodexModels();
                     entry.models = [p.id, ...(options.codexModels?.() ?? listCodexModels().map(m => m.slug)).filter(safeCliModel).map(m => `${p.id}/${m}`)];
                     entry.detail = "Standardmodell plus Codex-eigener lokaler Modellkatalog (wird von Codex gepflegt).";
                 }
@@ -134,7 +135,7 @@ export async function refreshCliProviders(options = {}) {
             catch (error) {
                 // Never expose subprocess stderr: it may contain credentials or account data.
                 const diagnostic = `${error?.stderr ?? ""} ${error?.stdout ?? ""}`;
-                const loginRequired = /(?:please sign in|not logged in|logged out|unauthenticated|authentication required)/i.test(diagnostic);
+                const loginRequired = /(?:please sign in|not logged in|logged out|unauthenticated|authentication required|"loggedIn"\s*:\s*false)/i.test(diagnostic);
                 entry.state = loginRequired ? "logged-out" : "failed";
                 entry.models = [];
                 entry.detail = loginRequired

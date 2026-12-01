@@ -1,6 +1,7 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { CLI_PROVIDERS, refreshCliProviders, clearCliInventory, getCliInventory, findCliExecutable, parseCliModelTable, configuredCliModels } from "../src/cli-provider-discovery.js";
@@ -8,6 +9,7 @@ import { detectProvider, getProvider, getProviderApiKeyEnv, listProviders, resol
 import { KEYLESS_PROVIDERS } from "../src/cli-bootstrap.js";
 import { prepareVendorInvocation, vendorEventParser, runVendor } from "../src/providers/vendor-text-cli.js";
 import { modelEmptyState } from "../src/components/ModelPicker.js";
+import { codexCatalogPath, refreshCodexModels } from "../src/providers/codex-cli.js";
 
 afterEach(clearCliInventory);
 const found = (bin: string) => ({ file: `/opt/bin/${bin}`, args: [] });
@@ -41,6 +43,29 @@ test("live catalogs replace removed IDs, successful empty list stays empty, fail
   assert.match(modelEmptyState("agy-cli", "", undefined), /Anmeldung/);
 });
 
+test("Codex discovery rereads its changed vendor catalog instead of keeping the import cache", async () => {
+  const root = mkdtempSync(join(tmpdir(), "cli-codex-catalog-"));
+  const fs = createRequire(import.meta.url)("node:fs");
+  const originalRead = fs.readFileSync, originalExists = fs.existsSync;
+  const file = join(root, "models_cache.json"), vendorPath = codexCatalogPath();
+  fs.readFileSync = (path: unknown, ...args: unknown[]) => originalRead(path === vendorPath ? file : path, ...args);
+  fs.existsSync = (path: unknown) => originalExists(path === vendorPath ? file : path);
+  syncBuiltinESMExports(); refreshCodexModels();
+  try {
+    const find = (b: string) => b === "codex" ? found(b) : undefined;
+    writeFileSync(file, JSON.stringify({ models: [{ slug: "first" }] }));
+    await refreshCliProviders({ find, probe });
+    assert.deepEqual(getCliInventory()[0].models, ["codex-cli", "codex-cli/first"]);
+    writeFileSync(file, JSON.stringify({ models: [{ slug: "replacement" }] }));
+    await refreshCliProviders({ find, probe });
+    assert.deepEqual(getCliInventory()[0].models, ["codex-cli", "codex-cli/replacement"]);
+  } finally {
+    fs.readFileSync = originalRead; fs.existsSync = originalExists;
+    syncBuiltinESMExports(); refreshCodexModels();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("login state is separate from installation and logout removes selectable models", async () => {
   const find = (b: string) => b === "claude" ? found(b) : undefined;
   await refreshCliProviders({ find, probe });
@@ -51,6 +76,8 @@ test("login state is separate from installation and logout removes selectable mo
   await refreshCliProviders({ find: b => b === "agy" ? found(b) : undefined, probe: async () => { throw Object.assign(new Error("exit 1"), { stderr: "Please sign in. secret-account-data" }); } });
   assert.equal(getCliInventory()[0].state, "logged-out");
   assert.doesNotMatch(JSON.stringify(getCliInventory()), /secret-account-data/);
+  await refreshCliProviders({ find, probe: async () => { throw Object.assign(new Error("exit 1"), { stdout: '{"loggedIn":false,"authMethod":"none"}' }); } });
+  assert.equal(getCliInventory()[0].state, "logged-out");
 });
 
 test("unknown adapters are identified but cannot be selected or executed as models", async () => {
