@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { listCodexModels, refreshCodexModels } from "./providers/codex-cli.js";
+import { discoverClaudeModels, type ClaudeModelInfo } from "./providers/claude-model-catalog.js";
 
 // Only known, reviewed protocols are executed. Finding an arbitrary executable
 // does not prove it can be used as a model backend.
@@ -29,6 +30,7 @@ export interface CliInventoryEntry {
   id: string; bin: string; label: string; executable: CliExecutable;
   state: "installed" | "authenticated" | "logged-out" | "failed" | "unsupported";
   models: string[]; detail: string;
+  modelInfo?: Record<string, ClaudeModelInfo>;
 }
 export const safeCliModel = (s: string) => s.length <= 256 && /^[a-zA-Z0-9][a-zA-Z0-9._:/@+~-]*$/.test(s);
 export function parseCliModelTable(text: string): string[] {
@@ -73,6 +75,7 @@ export const probeCli: CliProbe = async (exe, args) => promisify(execFile)(exe.f
 });
 let inventory: CliInventoryEntry[] | undefined;
 let inFlight: Promise<CliInventoryEntry[]> | undefined;
+export const cliModelDisplayName = (model: string): string | undefined => inventory?.find(p => p.id === "claude-cli")?.modelInfo?.[model]?.displayName;
 
 export function getCliInventory(): CliInventoryEntry[] {
   // Synchronous presence-only bootstrap keeps imports and startup offline/cheap.
@@ -91,6 +94,7 @@ export function cliStatus(id: string): string | undefined {
 export async function refreshCliProviders(options: {
   find?: typeof findCliExecutable; probe?: CliProbe; codexModels?: () => string[];
   localModels?: (provider: string) => string[];
+  claudeModels?: typeof discoverClaudeModels;
 } = {}): Promise<CliInventoryEntry[]> {
   if (inFlight) return inFlight;
   const find = options.find ?? findCliExecutable, probe = options.probe ?? probeCli;
@@ -106,8 +110,11 @@ export async function refreshCliProviders(options: {
           const auth = JSON.parse(stdout);
           if (auth.loggedIn !== true) return { ...entry, models: [], state: "logged-out" as const, detail: "Mit claude auth login anmelden, danach Ctrl+R." };
           entry.state = "authenticated";
-          entry.models = [p.id, ...["opus", "sonnet", "haiku"].map(m => `${p.id}/${m}`)];
-          entry.detail = "Claude-eigene Modell-Aliasse folgen der installierten CLI.";
+          const catalog = await (options.claudeModels ?? discoverClaudeModels)(executable);
+          const entries = catalog.map(model => [model.value === "default" ? p.id : `${p.id}/${model.value}`, model] as const);
+          entry.models = entries.map(([id]) => id);
+          entry.modelInfo = Object.fromEntries(entries);
+          entry.detail = catalog.length ? "Aktueller Katalog der Claude CLI, einschliesslich weiterer Versionen. Kontingent und Modellzugriff prüft der Anbieter beim Aufruf." : "Claude CLI meldet einen leeren Modellkatalog; Ctrl+R erneut prüfen.";
         } else if (p.id === "codex-cli") {
           const r = await probe(executable, ["login", "status"]);
           if (!/logged in/i.test(r.stdout + r.stderr)) throw new Error("login");

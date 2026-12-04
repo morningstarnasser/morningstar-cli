@@ -125,10 +125,11 @@ test("subscription models are routed and labelled through the hosted catalog", (
   assert.ok(!label.startsWith("claude-cli/"), "not the raw id");
 });
 
-test("the subscription catalog offers vendor aliases without guessed model IDs", async () => {
-  await refreshCliProviders({ find: bin => bin === "claude" ? { file: "/test/claude", args: [] } : undefined, probe: async () => ({ stdout: '{"loggedIn":true}', stderr: "" }) });
+test("the subscription catalog uses the current Claude CLI models instead of fixed aliases", async () => {
+  await refreshCliProviders({ claudeModels: async () => [{ value: "default", displayName: "Default", description: "" }, { value: "fable", displayName: "Fable current", description: "" }, { value: "claude-retained-version", displayName: "Retained version", description: "" }], find: bin => bin === "claude" ? { file: "/test/claude", args: [] } : undefined, probe: async () => ({ stdout: '{"loggedIn":true}', stderr: "" }) });
   const entry = listProviders().find((provider) => provider.name === "claude-cli");
   assert.ok(entry);
-  assert.deepEqual(entry.models, ["claude-cli", "claude-cli/opus", "claude-cli/sonnet", "claude-cli/haiku"]);
+  assert.deepEqual(entry.models, ["claude-cli", "claude-cli/fable", "claude-cli/claude-retained-version"]);
+  assert.equal(getModelDisplayName("claude-cli/fable"), "Fable current");
   clearCliInventory();
 });

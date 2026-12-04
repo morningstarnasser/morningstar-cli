@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { listCodexModels, refreshCodexModels } from "./providers/codex-cli.js";
+import { discoverClaudeModels } from "./providers/claude-model-catalog.js";
 // Only known, reviewed protocols are executed. Finding an arbitrary executable
 // does not prove it can be used as a model backend.
 export const CLI_PROVIDERS = [
@@ -72,6 +73,7 @@ export const probeCli = async (exe, args) => promisify(execFile)(exe.file, [...e
 });
 let inventory;
 let inFlight;
+export const cliModelDisplayName = (model) => inventory?.find(p => p.id === "claude-cli")?.modelInfo?.[model]?.displayName;
 export function getCliInventory() {
     // Synchronous presence-only bootstrap keeps imports and startup offline/cheap.
     return inventory ?? CLI_PROVIDERS.flatMap(p => {
@@ -105,8 +107,11 @@ export async function refreshCliProviders(options = {}) {
                     if (auth.loggedIn !== true)
                         return { ...entry, models: [], state: "logged-out", detail: "Mit claude auth login anmelden, danach Ctrl+R." };
                     entry.state = "authenticated";
-                    entry.models = [p.id, ...["opus", "sonnet", "haiku"].map(m => `${p.id}/${m}`)];
-                    entry.detail = "Claude-eigene Modell-Aliasse folgen der installierten CLI.";
+                    const catalog = await (options.claudeModels ?? discoverClaudeModels)(executable);
+                    const entries = catalog.map(model => [model.value === "default" ? p.id : `${p.id}/${model.value}`, model]);
+                    entry.models = entries.map(([id]) => id);
+                    entry.modelInfo = Object.fromEntries(entries);
+                    entry.detail = catalog.length ? "Aktueller Katalog der Claude CLI, einschliesslich weiterer Versionen. Kontingent und Modellzugriff prüft der Anbieter beim Aufruf." : "Claude CLI meldet einen leeren Modellkatalog; Ctrl+R erneut prüfen.";
                 }
                 else if (p.id === "codex-cli") {
                     const r = await probe(executable, ["login", "status"]);

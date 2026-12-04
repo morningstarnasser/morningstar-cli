@@ -324,7 +324,8 @@ export function ModelPicker({ currentModel, currentProvider, hasCredential, onSe
                         const state = needsCredential ? "Key fehlt" : isCurrent ? "aktiv" : "";
                         const suffix = state ? `  ${state}` : "";
                         const modelWidth = Math.max(12, rowWidth - suffix.length - 3);
-                        const row = `${isSelected ? "›" : " "} ${fitText(choice.model, modelWidth)}${suffix}`;
+                        const label = choice.provider === "claude-cli" ? `${choice.displayName} · ${choice.model}` : choice.model;
+                        const row = `${isSelected ? "›" : " "} ${fitText(label, modelWidth)}${suffix}`;
                         return (_jsx(Text, { inverse: isSelected, children: _jsx(Text, { color: isSelected ? undefined : needsCredential ? warning : isCurrent ? success : undefined, children: fitText(row, rowWidth) }) }, `${choice.provider}:${choice.model}`));
                     }) : null] }), _jsxs(Text, { color: dim, children: [itemCount > 0 ? `${selectedIndex + 1}/${itemCount}` : "0/0", selectedProvider
                         ? "  ·  ↑↓ Modell · Enter übernehmen · ←/Esc Provider"

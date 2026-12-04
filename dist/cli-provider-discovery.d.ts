@@ -1,5 +1,6 @@
 import { findCliExecutable, type CliExecutable } from "./runtime/cli-executable.js";
 export { findCliExecutable, type CliExecutable } from "./runtime/cli-executable.js";
+import { discoverClaudeModels, type ClaudeModelInfo } from "./providers/claude-model-catalog.js";
 export declare const CLI_PROVIDERS: readonly [{
     readonly id: "claude-cli";
     readonly bin: "claude";
@@ -100,6 +101,7 @@ export interface CliInventoryEntry {
     state: "installed" | "authenticated" | "logged-out" | "failed" | "unsupported";
     models: string[];
     detail: string;
+    modelInfo?: Record<string, ClaudeModelInfo>;
 }
 export declare const safeCliModel: (s: string) => boolean;
 export declare function parseCliModelTable(text: string): string[];
@@ -110,6 +112,7 @@ export type CliProbe = (exe: CliExecutable, args: string[]) => Promise<{
     stderr: string;
 }>;
 export declare const probeCli: CliProbe;
+export declare const cliModelDisplayName: (model: string) => string | undefined;
 export declare function getCliInventory(): CliInventoryEntry[];
 export declare function cliStatus(id: string): string | undefined;
 export declare function refreshCliProviders(options?: {
@@ -117,6 +120,7 @@ export declare function refreshCliProviders(options?: {
     probe?: CliProbe;
     codexModels?: () => string[];
     localModels?: (provider: string) => string[];
+    claudeModels?: typeof discoverClaudeModels;
 }): Promise<CliInventoryEntry[]>;
 export declare function clearCliInventory(): void;
 //# sourceMappingURL=cli-provider-discovery.d.ts.map

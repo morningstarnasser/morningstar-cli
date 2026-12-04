@@ -415,7 +415,8 @@ export function ModelPicker({
           const state = needsCredential ? "Key fehlt" : isCurrent ? "aktiv" : "";
           const suffix = state ? `  ${state}` : "";
           const modelWidth = Math.max(12, rowWidth - suffix.length - 3);
-          const row = `${isSelected ? "›" : " "} ${fitText(choice.model, modelWidth)}${suffix}`;
+          const label = choice.provider === "claude-cli" ? `${choice.displayName} · ${choice.model}` : choice.model;
+          const row = `${isSelected ? "›" : " "} ${fitText(label, modelWidth)}${suffix}`;
           return (
             <Text key={`${choice.provider}:${choice.model}`} inverse={isSelected}>
               <Text color={isSelected ? undefined : needsCredential ? warning : isCurrent ? success : undefined}>

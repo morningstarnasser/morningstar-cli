@@ -13,31 +13,32 @@ import { codexCatalogPath, refreshCodexModels } from "../src/providers/codex-cli
 
 afterEach(clearCliInventory);
 const found = (bin: string) => ({ file: `/opt/bin/${bin}`, args: [] });
+const claudeModels = async () => ["default", "opus", "sonnet", "haiku"].map(value => ({ value, displayName: value, description: "" }));
 const probe = async (_exe: unknown, args: string[]) => ({ stdout: args[0] === "auth" ? '{"loggedIn":true}' : args[0] === "login" ? "Logged in using ChatGPT" : args[0] === "models" ? "model-one\tModel One\nmodel-two\tModel Two\n" : "--agent-file --policy --core-tools --only-tools --remove-tools", stderr: "" });
 
 test("installed providers appear, uninstall removes them, reinstall is discovered without restart", async () => {
   let installed = new Set(["agy", "claude"]);
   const find = (bin: string) => installed.has(bin) ? found(bin) : undefined;
-  await refreshCliProviders({ find, probe });
+  await refreshCliProviders({ claudeModels, find, probe });
   assert.deepEqual(getCliInventory().map(p => p.id), ["claude-cli", "agy-cli"]);
   assert.equal(listProviders().find(p => p.name === "agy-cli")?.models.length, 2);
   installed = new Set(["codex"]);
-  await refreshCliProviders({ find, probe, codexModels: () => ["current-model"] });
+  await refreshCliProviders({ claudeModels, find, probe, codexModels: () => ["current-model"] });
   assert.equal(listProviders().some(p => p.name === "agy-cli"), false);
   assert.deepEqual(getCliInventory()[0].models, ["codex-cli", "codex-cli/current-model"]);
   installed.add("agy");
-  await refreshCliProviders({ find, probe });
+  await refreshCliProviders({ claudeModels, find, probe });
   assert.ok(getCliInventory().some(p => p.id === "agy-cli"));
 });
 
 test("live catalogs replace removed IDs, successful empty list stays empty, failure is explicit", async () => {
   const find = (b: string) => b === "agy" ? found(b) : undefined;
-  await refreshCliProviders({ find, probe });
-  await refreshCliProviders({ find, probe: async () => ({ stdout: "new-model\tNew Model\n", stderr: "" }) });
+  await refreshCliProviders({ claudeModels, find, probe });
+  await refreshCliProviders({ claudeModels, find, probe: async () => ({ stdout: "new-model\tNew Model\n", stderr: "" }) });
   assert.deepEqual(getCliInventory()[0].models, ["agy-cli/new-model"]);
-  await refreshCliProviders({ find, probe: async () => ({ stdout: "", stderr: "" }) });
+  await refreshCliProviders({ claudeModels, find, probe: async () => ({ stdout: "", stderr: "" }) });
   assert.deepEqual(getCliInventory()[0].models, []);
-  await refreshCliProviders({ find, probe: async () => { throw new Error("secret-token-never-display"); } });
+  await refreshCliProviders({ claudeModels, find, probe: async () => { throw new Error("secret-token-never-display"); } });
   assert.equal(getCliInventory()[0].state, "failed");
   assert.doesNotMatch(JSON.stringify(getCliInventory()), /secret-token/);
   assert.match(modelEmptyState("agy-cli", "", undefined), /Anmeldung/);
@@ -54,10 +55,10 @@ test("Codex discovery rereads its changed vendor catalog instead of keeping the 
   try {
     const find = (b: string) => b === "codex" ? found(b) : undefined;
     writeFileSync(file, JSON.stringify({ models: [{ slug: "first" }] }));
-    await refreshCliProviders({ find, probe });
+    await refreshCliProviders({ claudeModels, find, probe });
     assert.deepEqual(getCliInventory()[0].models, ["codex-cli", "codex-cli/first"]);
     writeFileSync(file, JSON.stringify({ models: [{ slug: "replacement" }] }));
-    await refreshCliProviders({ find, probe });
+    await refreshCliProviders({ claudeModels, find, probe });
     assert.deepEqual(getCliInventory()[0].models, ["codex-cli", "codex-cli/replacement"]);
   } finally {
     fs.readFileSync = originalRead; fs.existsSync = originalExists;
@@ -68,20 +69,20 @@ test("Codex discovery rereads its changed vendor catalog instead of keeping the 
 
 test("login state is separate from installation and logout removes selectable models", async () => {
   const find = (b: string) => b === "claude" ? found(b) : undefined;
-  await refreshCliProviders({ find, probe });
+  await refreshCliProviders({ claudeModels, find, probe });
   assert.equal(getCliInventory()[0].state, "authenticated");
-  await refreshCliProviders({ find, probe: async () => ({ stdout: '{"loggedIn":false}', stderr: "" }) });
+  await refreshCliProviders({ claudeModels, find, probe: async () => ({ stdout: '{"loggedIn":false}', stderr: "" }) });
   assert.equal(getCliInventory()[0].state, "logged-out");
   assert.deepEqual(getCliInventory()[0].models, []);
-  await refreshCliProviders({ find: b => b === "agy" ? found(b) : undefined, probe: async () => { throw Object.assign(new Error("exit 1"), { stderr: "Please sign in. secret-account-data" }); } });
+  await refreshCliProviders({ claudeModels, find: b => b === "agy" ? found(b) : undefined, probe: async () => { throw Object.assign(new Error("exit 1"), { stderr: "Please sign in. secret-account-data" }); } });
   assert.equal(getCliInventory()[0].state, "logged-out");
   assert.doesNotMatch(JSON.stringify(getCliInventory()), /secret-account-data/);
-  await refreshCliProviders({ find, probe: async () => { throw Object.assign(new Error("exit 1"), { stdout: '{"loggedIn":false,"authMethod":"none"}' }); } });
+  await refreshCliProviders({ claudeModels, find, probe: async () => { throw Object.assign(new Error("exit 1"), { stdout: '{"loggedIn":false,"authMethod":"none"}' }); } });
   assert.equal(getCliInventory()[0].state, "logged-out");
 });
 
 test("unknown adapters are identified but cannot be selected or executed as models", async () => {
-  await refreshCliProviders({ find: b => b === "cline" ? found(b) : undefined, probe });
+  await refreshCliProviders({ claudeModels, find: b => b === "cline" ? found(b) : undefined, probe });
   assert.equal(getCliInventory()[0].state, "unsupported");
   assert.deepEqual(getCliInventory()[0].models, []);
   assert.throws(() => getProvider({ provider: "cline-cli", model: "cline-cli" } as any), /Unknown provider/);

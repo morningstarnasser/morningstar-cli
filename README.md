@@ -1,6 +1,6 @@
 # Morningstar CLI
 
-Current release: **1.9.0** (2026-12-01).
+Current release: **1.9.1** (2026-12-04).
 
 A local-first, multi-provider coding assistant for your terminal. Morningstar combines
 editable input, visible tool work, parallel agents, shared skills and private phone access.
@@ -10,7 +10,7 @@ Built with TypeScript, React/Ink and Shiki.
 
 | Area | Available behavior |
 | --- | --- |
-| Models | Provider API catalogs, installed Ollama models, Claude CLI aliases and the local Codex model catalog |
+| Models | Provider API catalogs, installed Ollama models, the current Claude CLI model catalog and the local Codex model catalog |
 | Long tasks | Unlimited turns by default; optional turn/cost limits, cancellation and no-progress detection |
 | Tools | Files, edits, shell, search, Git and supported integrations through the shared permission/runtime layer |
 | Swarm | Live workers in the pinned footer, dependencies, actual task states and result handoff to the main agent |
@@ -689,7 +689,7 @@ entry points run through Node directly, without interpolating a shell command.
 
 | CLI | Morningstar integration | Model source |
 | --- | --- | --- |
-| Claude Code | `claude-cli` | Vendor aliases; login checked through `claude auth status` |
+| Claude Code | `claude-cli` | Current vendor catalog, including additional versions and display names; login checked through `claude auth status` |
 | Codex | `codex-cli` | CLI default plus Codex's own local model cache; login checked |
 | OpenCode | `opencode` | Official CLI's free model catalog |
 | AGY / Antigravity | `agy-cli` | Fresh `agy models` output for the signed-in account |
@@ -720,3 +720,17 @@ The AGY bridge was verified with an actual Morningstar file-read round trip and
 an attempted native write that the vendor denied. Other installed CLI versions,
 account types and operating systems may differ; installation alone is not an
 end-to-end test. See [release notes](docs/release-1.9.0-2026-12-01.md).
+
+## Claude CLI model catalog fix (1.9.1)
+
+Claude model choices now come from the installed CLI's control initialization
+(the catalog exposed by the Agent SDK's `supportedModels()`), rather than a fixed
+list of four aliases. The picker includes additional/older versions reported by
+the CLI and displays their names alongside the exact model IDs. New or removed
+entries are reflected on refresh. No user prompt or model generation is sent
+while reading the catalog. A failed/empty catalog is shown explicitly.
+
+A listed entry does not prove available quota or permission to run that model;
+the vendor checks those when it is selected and used. The dependency lockfile
+also updates `ws` to 8.23.1 to address GHSA-37g9-w4hg-h9qr.
+See [release notes](docs/release-1.9.1-2026-12-04.md).

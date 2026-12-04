@@ -1,4 +1,4 @@
-import { CLI_PROVIDERS, cliProvider, getCliInventory } from "./cli-provider-discovery.js";
+import { CLI_PROVIDERS, cliProvider, cliModelDisplayName, getCliInventory } from "./cli-provider-discovery.js";
 import { vendorTextCliStream } from "./providers/vendor-text-cli.js";
 import { getOllamaBaseUrl } from "./runtime/ollama-endpoint.js";
 import { getFreeModelsApiKey, getFreeModelsBaseUrl } from "./runtime/free-models.js";
@@ -500,6 +500,9 @@ export function listProviders() {
     ];
 }
 export function getModelDisplayName(model) {
+    const cliLabel = cliModelDisplayName(model);
+    if (cliLabel)
+        return cliLabel;
     if (model.toLowerCase().startsWith("free-models/"))
         return model.slice("free-models/".length);
     const names = {
