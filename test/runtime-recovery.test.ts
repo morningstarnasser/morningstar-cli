@@ -10,6 +10,7 @@ import type { CLIConfig, Message } from "../src/types.js";
 import { knowledgeQuery, prepareKnowledge } from "../src/knowledge.js";
 
 const config: CLIConfig = { provider: "ollama", model: "fixture", apiKey: "test", baseUrl: "http://127.0.0.1", maxTokens: 100, temperature: 0, autoKnowledge: false, selfImprovement: false, enableSwarm: false, permissionMode: "bypassPermissions" };
+const BACKGROUND_EXIT_DEADLINE_MS = 30_000;
 function workspace(t: any) {
   const dir = mkdtempSync(join(tmpdir(), "morningstar-recovery-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -45,10 +46,14 @@ test("a failed build piped to tail remains a failed Bash result", async t => {
 test("background pipeline status reports its actual failure", async t => {
   const start = await bash("(printf 'FAILED'; exit 9) | cat", workspace(t), 10, true);
   let status = getBackgroundTaskStatus(start.taskId!);
-  for (let i = 0; i < 100 && !/Beendet/.test(status.result); i++) {
+  // A running task reports success, so the assertions below are only meaningful
+  // once it has exited. Shell startup on a loaded Windows host can take seconds.
+  const deadline = Date.now() + BACKGROUND_EXIT_DEADLINE_MS;
+  while (!/Beendet/.test(status.result) && Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 10));
     status = getBackgroundTaskStatus(start.taskId!);
   }
+  assert.match(status.result, /Beendet/, "background task did not exit before the deadline");
   assert.equal(status.success, false);
   assert.equal(status.exitCode, 9);
 });
